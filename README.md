@@ -2,6 +2,7 @@
 
 > An interactive, **zero-external-asset (0 KB `.glb` / `.jpg` / `.png` / `.hdr`)** procedural 3D architectural web experience set in the crystal-clear turquoise waters of **Labuan Bajo, Flores** — featuring a continuous 4-phase solar/lunar atmosphere engine, 10 floating overwater villas, a monumental open-air Grand Central Pavilion, underwater coral reefs, a docked Jet Ski marina, 360° first-person interior POV exploration, and a frictionless **Satu Laman** WhatsApp reservation flow.
 
+[![Live Demo](https://img.shields.io/badge/Live_Demo-suntropic--resort.vercel.app-0D1B2A?style=flat-square&logo=vercel&logoColor=white)](https://suntropic-resort.vercel.app)
 [![Next.js 15](https://img.shields.io/badge/Next.js-15-000000?style=flat-square&logo=nextdotjs&logoColor=white)](https://nextjs.org/)
 [![React Three Fiber](https://img.shields.io/badge/React_Three_Fiber-v9-111827?style=flat-square&logo=threedotjs&logoColor=white)](https://r3f.docs.pmnd.rs/)
 [![Three.js](https://img.shields.io/badge/Three.js-r174-049EF4?style=flat-square&logo=threedotjs&logoColor=white)](https://threejs.org/)
@@ -9,6 +10,8 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Zustand](https://img.shields.io/badge/Zustand-5.0-443E38?style=flat-square)](https://zustand.docs.pmnd.rs/)
 [![MIT License](https://img.shields.io/badge/License-MIT-2EC4B6?style=flat-square)](./LICENSE)
+
+**Live Production Showcase:** [https://suntropic-resort.vercel.app](https://suntropic-resort.vercel.app)
 
 > **Concept Demo / Portfolio Showcase:** Built under the **Satu Laman** single-page conversion architecture (zero backend or payment gateway required — concluding in a structured client-side WhatsApp concierge handoff). *The Suntropic Resort — Labuan Bajo* is a fictional hospitality brand created for creative engineering & real-time WebGL architectural visualization.
 
