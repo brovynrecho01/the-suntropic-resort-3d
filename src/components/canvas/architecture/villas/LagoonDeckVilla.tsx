@@ -1,0 +1,414 @@
+"use client";
+
+import { useEffect, useMemo, useRef } from "react";
+import * as THREE from "three";
+import { useFrame } from "@react-three/fiber";
+import { RoundedBox } from "@react-three/drei";
+import { Base, Geometry, Subtraction } from "@react-three/csg";
+import { createAtmosphereState, sampleAtmosphere } from "@/lib/atmosphere";
+import {
+  getConcreteTextures,
+  getTeakTextures,
+} from "@/lib/proceduralTextures";
+import type { VillaId } from "@/config/villas.config";
+import { useResortStore } from "@/store/useResortStore";
+import { SunLounger } from "../primitives/SunLounger";
+import { VillaInterior } from "../primitives/VillaInterior";
+import { useVillaInteraction } from "./useVillaInteraction";
+
+const DECK_Y = 1.15;
+
+export interface VillaPlacementProps {
+  position?: [number, number, number];
+  rotationY?: number;
+  villaId?: VillaId;
+  /** When true, skips unseen interior micro-props & extra pointLights for 60 FPS cluster scaling */
+  isClusterClone?: boolean;
+}
+
+/**
+ * Unit 01 — Vila Dermaga Laguna / Lagoon Deck Villa (85 m², 2 Dewasa)
+ * Self-contained & cluster-ready (parameterized by position, rotationY & isClusterClone).
+ */
+export function LagoonDeckVilla({
+  position = [-18.0, DECK_Y, -4.0],
+  rotationY = 0,
+  villaId = "lagoon-deck",
+  isClusterClone = false,
+}: VillaPlacementProps = {}) {
+  const interaction = useVillaInteraction(villaId);
+
+  const netMeshRef = useRef<THREE.InstancedMesh | null>(null);
+  const ladderRungsRef = useRef<THREE.InstancedMesh | null>(null);
+  const mullionsRef = useRef<THREE.InstancedMesh | null>(null);
+
+  const interiorWallMatRef = useRef<THREE.MeshStandardMaterial | null>(null);
+  const coveLightMatRef = useRef<THREE.MeshStandardMaterial | null>(null);
+  const interiorPointLightRef = useRef<THREE.PointLight | null>(null);
+  const atmoRef = useRef(createAtmosphereState());
+
+  const concrete = useMemo(
+    () => (typeof document !== "undefined" ? getConcreteTextures() : null),
+    []
+  );
+  const teak = useMemo(
+    () => (typeof document !== "undefined" ? getTeakTextures() : null),
+    []
+  );
+
+  // 1. Overwater catamaran hammock net (woven InstancedMesh rope grid with subtle catenary sag)
+  const netMatrices = useMemo(() => {
+    const mats: THREE.Matrix4[] = [];
+    const dummy = new THREE.Object3D();
+
+    const netW = 2.45;
+    const netD = 1.85;
+    const centerX = 0.55;
+    const centerZ = 3.85;
+    const baseY = -0.02;
+
+    // Longitudinal ropes (13 strands along Z)
+    const countX = 13;
+    for (let i = 0; i < countX; i++) {
+      const u = i / (countX - 1) - 0.5; // -0.5 -> +0.5
+      const sag = (1 - 4 * u * u) * 0.085;
+      dummy.position.set(centerX + u * netW, baseY - sag, centerZ);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(0.018, 0.018, netD);
+      dummy.updateMatrix();
+      mats.push(dummy.matrix.clone());
+    }
+
+    // Transverse ropes (11 strands along X)
+    const countZ = 11;
+    for (let j = 0; j < countZ; j++) {
+      const v = j / (countZ - 1) - 0.5;
+      const sag = (1 - 4 * v * v) * 0.085;
+      dummy.position.set(centerX, baseY - sag, centerZ + v * netD);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(netW, 0.018, 0.018);
+      dummy.updateMatrix();
+      mats.push(dummy.matrix.clone());
+    }
+
+    return mats;
+  }, []);
+
+  // 2. Brushed stainless-steel sea ladder (twin TubeGeometry curved rails + 5 horizontal rungs)
+  const { leftRailGeo, rightRailGeo, rungMatrices } = useMemo(() => {
+    const makeRail = (xOffset: number) => {
+      const curve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(xOffset, 0.0, 2.45),
+        new THREE.Vector3(xOffset, 0.72, 2.52),
+        new THREE.Vector3(xOffset, 0.78, 2.86),
+        new THREE.Vector3(xOffset, 0.22, 3.04),
+        new THREE.Vector3(xOffset, -0.72, 3.06),
+        new THREE.Vector3(xOffset, -1.55, 3.06),
+      ]);
+      return new THREE.TubeGeometry(curve, 24, 0.028, 10, false);
+    };
+
+    const ladderCenterX = -1.55;
+    const halfW = 0.26;
+
+    const rMats: THREE.Matrix4[] = [];
+    const dummy = new THREE.Object3D();
+    for (let i = 0; i < 5; i++) {
+      const ry = -0.14 - i * 0.31;
+      dummy.position.set(ladderCenterX, ry, 3.05);
+      dummy.rotation.set(0, 0, Math.PI * 0.5);
+      dummy.scale.set(1, halfW * 2, 1);
+      dummy.updateMatrix();
+      rMats.push(dummy.matrix.clone());
+    }
+
+    return {
+      leftRailGeo: makeRail(ladderCenterX - halfW),
+      rightRailGeo: makeRail(ladderCenterX + halfW),
+      rungMatrices: rMats,
+    };
+  }, []);
+
+  // 3. Architectural bronze glazing mullions (batched in 1 InstancedMesh)
+  const mullionMatrices = useMemo(() => {
+    const mats: THREE.Matrix4[] = [];
+    const dummy = new THREE.Object3D();
+
+    // South oceanfront glass wall mullions (at z = 0.88, spanning x: -1.68 -> +2.42)
+    for (const x of [-1.68, -0.32, 1.05, 2.42]) {
+      dummy.position.set(x, 1.42, 0.88);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(0.06, 2.74, 0.08);
+      dummy.updateMatrix();
+      mats.push(dummy.matrix.clone());
+    }
+    // Horizontal top & bottom south rails
+    for (const y of [0.06, 2.78]) {
+      dummy.position.set(0.37, y, 0.88);
+      dummy.scale.set(4.16, 0.07, 0.09);
+      dummy.updateMatrix();
+      mats.push(dummy.matrix.clone());
+    }
+    // West glass wall mullions (at x = -1.86, spanning z: -2.05 -> +0.88)
+    for (const z of [-2.0, -0.56, 0.84]) {
+      dummy.position.set(-1.86, 1.42, z);
+      dummy.scale.set(0.08, 2.74, 0.06);
+      dummy.updateMatrix();
+      mats.push(dummy.matrix.clone());
+    }
+
+    return mats;
+  }, []);
+
+  useEffect(() => {
+    if (netMeshRef.current) {
+      netMatrices.forEach((m, i) => netMeshRef.current!.setMatrixAt(i, m));
+      netMeshRef.current.instanceMatrix.needsUpdate = true;
+    }
+    if (ladderRungsRef.current) {
+      rungMatrices.forEach((m, i) => ladderRungsRef.current!.setMatrixAt(i, m));
+      ladderRungsRef.current.instanceMatrix.needsUpdate = true;
+    }
+    if (mullionsRef.current) {
+      mullionMatrices.forEach((m, i) => mullionsRef.current!.setMatrixAt(i, m));
+      mullionsRef.current.instanceMatrix.needsUpdate = true;
+    }
+  }, [netMatrices, rungMatrices, mullionMatrices]);
+
+  useEffect(() => {
+    return () => {
+      leftRailGeo.dispose();
+      rightRailGeo.dispose();
+    };
+  }, [leftRailGeo, rightRailGeo]);
+
+  // Transient Dusk/Night interior warmth sync — ZERO React re-renders
+  useFrame(() => {
+    const { timeProgress } = useResortStore.getState();
+    const atmo = sampleAtmosphere(timeProgress, atmoRef.current);
+    const warmth = atmo.interiorWarmth;
+
+    if (interiorWallMatRef.current) {
+      interiorWallMatRef.current.emissiveIntensity = warmth * 1.15;
+    }
+    if (coveLightMatRef.current) {
+      coveLightMatRef.current.emissiveIntensity = warmth * 3.4;
+    }
+    if (interiorPointLightRef.current) {
+      interiorPointLightRef.current.intensity = warmth * 16.0;
+    }
+  });
+
+  return (
+    <group
+      name="LagoonDeckVilla"
+      position={position}
+      rotation={[0, rotationY, 0]}
+      {...interaction}
+    >
+      {/* CSG Board-Formed Concrete Pavilion Shell (DoubleSide + frustumCulled=false for 360 POV) */}
+      <mesh
+        position={[0.45, 1.46, -0.78]}
+        castShadow
+        receiveShadow
+        frustumCulled={false}
+        renderOrder={2}
+      >
+        <Geometry>
+          <Base>
+            <boxGeometry args={[4.8, 2.92, 3.55]} />
+          </Base>
+          {/* Hollow interior volume */}
+          <Subtraction position={[0, -0.02, 0]}>
+            <boxGeometry args={[4.3, 2.74, 3.08]} />
+          </Subtraction>
+          {/* Panoramic South oceanfront glass opening */}
+          <Subtraction position={[-0.08, -0.02, 1.65]}>
+            <boxGeometry args={[4.1, 2.72, 0.55]} />
+          </Subtraction>
+          {/* Panoramic West sunset glass opening */}
+          <Subtraction position={[-2.28, -0.02, 0.2]}>
+            <boxGeometry args={[0.55, 2.72, 2.95]} />
+          </Subtraction>
+          {/* East pier entry doorway */}
+          <Subtraction position={[2.28, -0.2, 0.65]}>
+            <boxGeometry args={[0.55, 2.35, 1.15]} />
+          </Subtraction>
+        </Geometry>
+        <meshStandardMaterial
+          map={concrete?.map ?? null}
+          roughnessMap={concrete?.roughnessMap ?? null}
+          bumpMap={concrete?.bumpMap ?? null}
+          bumpScale={0.022}
+          color="#e5dfd5"
+          roughness={0.86}
+          metalness={0.02}
+          side={THREE.DoubleSide}
+        />
+      </mesh>
+
+      {/* Cantilevered Brutalist Concrete Roof Slab */}
+      <RoundedBox
+        args={[6.15, 0.28, 4.65]}
+        radius={0.03}
+        smoothness={2}
+        position={[0.35, 3.04, -0.58]}
+        castShadow
+        receiveShadow
+        frustumCulled={false}
+        renderOrder={2}
+      >
+        <meshStandardMaterial
+          map={concrete?.map ?? null}
+          roughnessMap={concrete?.roughnessMap ?? null}
+          bumpMap={concrete?.bumpMap ?? null}
+          bumpScale={0.02}
+          color="#eae4da"
+          roughness={0.84}
+          metalness={0.02}
+          side={THREE.DoubleSide}
+        />
+      </RoundedBox>
+
+      {/* Warm Teak Underside Ceiling Soffit */}
+      <mesh position={[0.35, 2.88, -0.58]} receiveShadow frustumCulled={false} renderOrder={2}>
+        <boxGeometry args={[5.75, 0.05, 4.25]} />
+        <meshStandardMaterial
+          map={teak?.map ?? null}
+          roughnessMap={teak?.roughnessMap ?? null}
+          color="#c89b6e"
+          roughness={0.78}
+          metalness={0.02}
+          side={THREE.DoubleSide}
+        />
+      </mesh>
+
+      {/* Recessed Linear Architectural Cove Light Strip */}
+      <mesh position={[0.45, 2.83, -0.78]} frustumCulled={false} renderOrder={2}>
+        <boxGeometry args={[3.9, 0.04, 2.65]} />
+        <meshStandardMaterial
+          ref={coveLightMatRef}
+          color="#fff4de"
+          emissive="#ffae52"
+          emissiveIntensity={0}
+          roughness={0.35}
+          side={THREE.DoubleSide}
+          toneMapped={false}
+        />
+      </mesh>
+
+      {/* Warm Interior Back Feature Wall */}
+      <mesh position={[0.45, 1.4, -2.28]} receiveShadow frustumCulled={false} renderOrder={2}>
+        <boxGeometry args={[4.2, 2.65, 0.08]} />
+        <meshStandardMaterial
+          ref={interiorWallMatRef}
+          map={teak?.map ?? null}
+          color="#c49468"
+          emissive="#ff9f43"
+          emissiveIntensity={0}
+          roughness={0.72}
+          side={THREE.DoubleSide}
+        />
+      </mesh>
+
+      {/* Complete Modular Suite Interior (rendered on ALL Hero & Cloned villas sharing singleton geometries) */}
+      <VillaInterior tier="lagoon" isClusterClone={isClusterClone} />
+
+      {/* Floor-to-Ceiling Panoramic Glass Panels & Bronze Mullions */}
+      <instancedMesh
+        ref={mullionsRef}
+        args={[undefined, undefined, mullionMatrices.length]}
+        castShadow
+        renderOrder={2}
+      >
+        <boxGeometry args={[1, 1, 1]} />
+        <meshStandardMaterial color="#2a2623" roughness={0.38} metalness={0.68} />
+      </instancedMesh>
+
+      {/* South & West Clear Architectural Glazing */}
+      <mesh position={[0.37, 1.42, 0.88]} renderOrder={3}>
+        <boxGeometry args={[4.08, 2.68, 0.03]} />
+        <meshPhysicalMaterial
+          color="#d8f2f7"
+          transparent
+          opacity={0.28}
+          roughness={0.08}
+          metalness={0.1}
+          reflectivity={0.9}
+          depthWrite={false}
+        />
+      </mesh>
+      <mesh position={[-1.86, 1.42, -0.58]} renderOrder={3}>
+        <boxGeometry args={[0.03, 2.68, 2.86]} />
+        <meshPhysicalMaterial
+          color="#d8f2f7"
+          transparent
+          opacity={0.28}
+          roughness={0.08}
+          metalness={0.1}
+          reflectivity={0.9}
+          depthWrite={false}
+        />
+      </mesh>
+
+      {/* SIGNATURE FEATURE #1: Overwater Catamaran Hammock Net Frame + Woven Grid */}
+      <group name="OverwaterHammockNet">
+        {/* Cantilevered Teak Perimeter Frame projecting over the turquoise lagoon */}
+        <mesh position={[-0.72, -0.04, 3.85]} castShadow receiveShadow renderOrder={2}>
+          <boxGeometry args={[0.14, 0.12, 2.02]} />
+          <meshStandardMaterial map={teak?.map ?? null} color="#d6b086" roughness={0.8} />
+        </mesh>
+        <mesh position={[1.82, -0.04, 3.85]} castShadow receiveShadow renderOrder={2}>
+          <boxGeometry args={[0.14, 0.12, 2.02]} />
+          <meshStandardMaterial map={teak?.map ?? null} color="#d6b086" roughness={0.8} />
+        </mesh>
+        <mesh position={[0.55, -0.04, 4.82]} castShadow receiveShadow renderOrder={2}>
+          <boxGeometry args={[2.68, 0.12, 0.14]} />
+          <meshStandardMaterial map={teak?.map ?? null} color="#d6b086" roughness={0.8} />
+        </mesh>
+        {/* Woven Grid Rope Strands (InstancedMesh) */}
+        <instancedMesh
+          ref={netMeshRef}
+          args={[undefined, undefined, netMatrices.length]}
+          castShadow
+          renderOrder={2}
+        >
+          <boxGeometry args={[1, 1, 1]} />
+          <meshStandardMaterial color="#ebe4d6" roughness={0.92} metalness={0.0} />
+        </instancedMesh>
+      </group>
+
+      {/* SIGNATURE FEATURE #2: Brushed Steel Sea Ladder (TubeGeometry) */}
+      <group name="BrushedSteelSeaLadder">
+        <mesh geometry={leftRailGeo} castShadow renderOrder={2}>
+          <meshStandardMaterial color="#d8dee3" roughness={0.22} metalness={0.92} />
+        </mesh>
+        <mesh geometry={rightRailGeo} castShadow renderOrder={2}>
+          <meshStandardMaterial color="#d8dee3" roughness={0.22} metalness={0.92} />
+        </mesh>
+        <instancedMesh
+          ref={ladderRungsRef}
+          args={[undefined, undefined, rungMatrices.length]}
+          castShadow
+          renderOrder={2}
+        >
+          <cylinderGeometry args={[0.022, 0.022, 1, 8]} />
+          <meshStandardMaterial color="#d8dee3" roughness={0.24} metalness={0.9} />
+        </instancedMesh>
+      </group>
+
+      {/* Private Sun Deck Lounger */}
+      <SunLounger position={[1.95, 0.0, 1.9]} rotationY={Math.PI * 0.12} />
+
+      {/* Warm Dusk/Night Interior Illumination (active on ALL Hero & Cloned villas) */}
+      <pointLight
+        ref={interiorPointLightRef}
+        position={[0.45, 2.35, -0.6]}
+        color="#ffbb6e"
+        intensity={0}
+        distance={13}
+        decay={2}
+      />
+    </group>
+  );
+}
