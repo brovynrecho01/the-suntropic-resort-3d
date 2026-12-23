@@ -1,9 +1,40 @@
 import * as THREE from "three";
+import { detectQualityTier, type QualityTier } from "./gpuDetector";
 
 export interface PBRTextureSet {
   map: THREE.CanvasTexture;
   roughnessMap: THREE.CanvasTexture;
   bumpMap: THREE.CanvasTexture;
+}
+
+let activeTextureTier: QualityTier | null = null;
+
+function resolveTextureTier(tier?: QualityTier): QualityTier {
+  if (tier) {
+    activeTextureTier = tier;
+    return tier;
+  }
+  if (activeTextureTier) return activeTextureTier;
+  activeTextureTier =
+    typeof window !== "undefined" ? detectQualityTier() : "medium";
+  return activeTextureTier;
+}
+
+export function getTextureResolution(
+  highSize: number,
+  tier?: QualityTier
+): number {
+  const t = resolveTextureTier(tier);
+  if (t === "low") return Math.min(highSize, 256);
+  if (t === "medium") return Math.min(highSize, 512);
+  return highSize;
+}
+
+export function getTextureAnisotropy(tier?: QualityTier): number {
+  const t = resolveTextureTier(tier);
+  if (t === "low") return 1;
+  if (t === "medium") return 2;
+  return 4;
 }
 
 // Deterministic 2D value noise helpers (zero external assets, zero Math.random drift)
@@ -62,7 +93,7 @@ function finalizeTexture(
   tex.wrapS = clampEdge ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
   tex.wrapT = clampEdge ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
   tex.repeat.set(repeatX, repeatY);
-  tex.anisotropy = 4;
+  tex.anisotropy = getTextureAnisotropy();
   tex.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   tex.needsUpdate = true;
   return tex;
@@ -93,7 +124,7 @@ let cloudDataUrlCache: string | null = null;
 export function getTeakTextures(): PBRTextureSet {
   if (teakCache) return teakCache;
 
-  const size = 512;
+  const size = getTextureResolution(512);
   const colorCanvas = createCanvas(size, size);
   const roughCanvas = createCanvas(size, size);
   const bumpCanvas = createCanvas(size, size);
@@ -167,7 +198,7 @@ export function getTeakTextures(): PBRTextureSet {
 export function getConcreteTextures(): PBRTextureSet {
   if (concreteCache) return concreteCache;
 
-  const size = 512;
+  const size = getTextureResolution(512);
   const colorCanvas = createCanvas(size, size);
   const roughCanvas = createCanvas(size, size);
   const bumpCanvas = createCanvas(size, size);
@@ -272,7 +303,7 @@ export function getConcreteTextures(): PBRTextureSet {
 export function getPalmBarkTextures(): PBRTextureSet {
   if (palmBarkCache) return palmBarkCache;
 
-  const size = 1024;
+  const size = getTextureResolution(1024);
   const colorCanvas = createCanvas(size, size);
   const roughCanvas = createCanvas(size, size);
   const bumpCanvas = createCanvas(size, size);
@@ -395,7 +426,7 @@ export function getPalmBarkTextures(): PBRTextureSet {
 export function getLeafTextures(): PBRTextureSet {
   if (leafCache) return leafCache;
 
-  const size = 512;
+  const size = getTextureResolution(512);
   const colorCanvas = createCanvas(size, size);
   const roughCanvas = createCanvas(size, size);
   const bumpCanvas = createCanvas(size, size);
@@ -711,7 +742,7 @@ export function getRattanTextures(): PBRTextureSet {
 export function getIkatRugTextures(): PBRTextureSet {
   if (ikatRugCache) return ikatRugCache;
 
-  const size = 512;
+  const size = getTextureResolution(512);
   const colorCanvas = createCanvas(size, size);
   const roughCanvas = createCanvas(size, size);
   const bumpCanvas = createCanvas(size, size);
@@ -807,7 +838,7 @@ export function getIkatRugTextures(): PBRTextureSet {
 export function getHullPlankTextures(): PBRTextureSet {
   if (hullPlankCache) return hullPlankCache;
 
-  const size = 512;
+  const size = getTextureResolution(512);
   const colorCanvas = createCanvas(size, size);
   const roughCanvas = createCanvas(size, size);
   const bumpCanvas = createCanvas(size, size);
@@ -891,7 +922,7 @@ export function getHullPlankTextures(): PBRTextureSet {
 export function getSailclothTextures(): PBRTextureSet {
   if (sailclothCache) return sailclothCache;
 
-  const size = 512;
+  const size = getTextureResolution(512);
   const colorCanvas = createCanvas(size, size);
   const roughCanvas = createCanvas(size, size);
   const bumpCanvas = createCanvas(size, size);
@@ -976,7 +1007,7 @@ export function getSailclothTextures(): PBRTextureSet {
 export function getLinenWrinkleTextures(): PBRTextureSet {
   if (linenWrinkleCache) return linenWrinkleCache;
 
-  const size = 512;
+  const size = getTextureResolution(512);
   const colorCanvas = createCanvas(size, size);
   const roughCanvas = createCanvas(size, size);
   const bumpCanvas = createCanvas(size, size);
@@ -1050,7 +1081,7 @@ export function getLinenWrinkleTextures(): PBRTextureSet {
 export function getBoucleFabricTextures(): PBRTextureSet {
   if (boucleFabricCache) return boucleFabricCache;
 
-  const size = 512;
+  const size = getTextureResolution(512);
   const colorCanvas = createCanvas(size, size);
   const roughCanvas = createCanvas(size, size);
   const bumpCanvas = createCanvas(size, size);
@@ -1123,7 +1154,7 @@ export function getBoucleFabricTextures(): PBRTextureSet {
 export function getNaturalTeakRichTextures(): PBRTextureSet {
   if (naturalTeakRichCache) return naturalTeakRichCache;
 
-  const size = 512;
+  const size = getTextureResolution(512);
   const colorCanvas = createCanvas(size, size);
   const roughCanvas = createCanvas(size, size);
   const bumpCanvas = createCanvas(size, size);
@@ -1197,7 +1228,7 @@ export function getNaturalTeakRichTextures(): PBRTextureSet {
 export function getTravertineStoneTextures(): PBRTextureSet {
   if (travertineStoneCache) return travertineStoneCache;
 
-  const size = 512;
+  const size = getTextureResolution(512);
   const colorCanvas = createCanvas(size, size);
   const roughCanvas = createCanvas(size, size);
   const bumpCanvas = createCanvas(size, size);
@@ -1275,7 +1306,7 @@ export function getTravertineStoneTextures(): PBRTextureSet {
 export function getWovenRattanTextures(): PBRTextureSet {
   if (wovenRattanCache) return wovenRattanCache;
 
-  const size = 512;
+  const size = getTextureResolution(512);
   const colorCanvas = createCanvas(size, size);
   const roughCanvas = createCanvas(size, size);
   const bumpCanvas = createCanvas(size, size);
@@ -1596,4 +1627,20 @@ export function getCoralLimestoneTextures(): CoralTextureSet {
     brainBump: finalizeTexture(brainCanvas, 2, 2, false),
   };
   return coralTexCache;
+}
+
+/**
+ * Convenience tiered accessor that primes active texture resolution/anisotropy
+ * ('low': 256px/aniso 1, 'medium': 512px/aniso 2, 'high': 512-1024px/aniso 4).
+ */
+export function getProceduralTextures(tier?: QualityTier) {
+  const resolved = resolveTextureTier(tier);
+  return {
+    tier: resolved,
+    teak: getTeakTextures(),
+    concrete: getConcreteTextures(),
+    palmBark: getPalmBarkTextures(),
+    leaf: getLeafTextures(),
+    sand: getSandTextures(),
+  };
 }

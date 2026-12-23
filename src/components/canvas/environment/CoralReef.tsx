@@ -254,6 +254,7 @@ const FISH_COUNT = 42;
  * - Total render budget: 5 InstancedMesh draw calls, transient useFrame lighting & fish motion (ZERO React re-renders)
  */
 export function CoralReef() {
+  const qualityTier = useResortStore((s) => s.qualityTier);
   const bouldersRef = useRef<THREE.InstancedMesh | null>(null);
   const tablesRef = useRef<THREE.InstancedMesh | null>(null);
   const brainsRef = useRef<THREE.InstancedMesh | null>(null);
@@ -526,13 +527,30 @@ export function CoralReef() {
     }
   });
 
+  // Tiered GPU LOD: low = 40% density, medium = 70% density, high = 100% density (instant zero-rebuild count update)
+  useEffect(() => {
+    const ratio =
+      qualityTier === "low" ? 0.4 : qualityTier === "medium" ? 0.7 : 1.0;
+    if (bouldersRef.current)
+      bouldersRef.current.count = Math.max(1, Math.round(boulders.mats.length * ratio));
+    if (tablesRef.current)
+      tablesRef.current.count = Math.max(1, Math.round(tables.mats.length * ratio));
+    if (brainsRef.current)
+      brainsRef.current.count = Math.max(1, Math.round(brains.mats.length * ratio));
+    if (staghornsRef.current)
+      staghornsRef.current.count = Math.max(1, Math.round(staghorns.mats.length * ratio));
+    if (fishRef.current)
+      fishRef.current.count = Math.max(8, Math.round(FISH_COUNT * ratio));
+  }, [qualityTier, boulders, tables, brains, staghorns]);
+
   return (
     <group name="CoralReefEcosystem">
-      {/* Draw Call 1: Reef Limestone Boulders */}
+      {/* Draw Call 1: Reef Limestone Boulders (castShadow=false, receiveShadow=false for 60 FPS) */}
       <instancedMesh
         ref={bouldersRef}
         args={[geos.boulder, undefined, boulders.mats.length]}
-        receiveShadow
+        castShadow={false}
+        receiveShadow={false}
         renderOrder={0}
       >
         <meshStandardMaterial
@@ -548,7 +566,8 @@ export function CoralReef() {
       <instancedMesh
         ref={tablesRef}
         args={[geos.table, undefined, tables.mats.length]}
-        receiveShadow
+        castShadow={false}
+        receiveShadow={false}
         renderOrder={0}
       >
         <meshStandardMaterial
@@ -564,7 +583,8 @@ export function CoralReef() {
       <instancedMesh
         ref={brainsRef}
         args={[geos.brain, undefined, brains.mats.length]}
-        receiveShadow
+        castShadow={false}
+        receiveShadow={false}
         renderOrder={0}
       >
         <meshStandardMaterial
@@ -580,7 +600,8 @@ export function CoralReef() {
       <instancedMesh
         ref={staghornsRef}
         args={[geos.staghorn, undefined, staghorns.mats.length]}
-        receiveShadow
+        castShadow={false}
+        receiveShadow={false}
         renderOrder={0}
       >
         <meshStandardMaterial
@@ -592,10 +613,12 @@ export function CoralReef() {
         />
       </instancedMesh>
 
-      {/* Draw Call 5: Living School of 42 Miniature Tropical Reef Fish */}
+      {/* Draw Call 5: Living School of Miniature Tropical Reef Fish */}
       <instancedMesh
         ref={fishRef}
         args={[geos.fish, undefined, FISH_COUNT]}
+        castShadow={false}
+        receiveShadow={false}
         renderOrder={0}
       >
         <meshStandardMaterial

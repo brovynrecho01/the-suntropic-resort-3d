@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect } from "react";
 import * as THREE from "three";
 import { Canvas } from "@react-three/fiber";
 import { PerformanceMonitor } from "@react-three/drei";
@@ -19,7 +19,7 @@ import { JetSkiDock } from "./architecture/JetSkiDock";
 import { LagoonDeckVilla } from "./architecture/villas/LagoonDeckVilla";
 import { HorizonPoolVilla } from "./architecture/villas/HorizonPoolVilla";
 import { CoralPavilionVilla } from "./architecture/villas/CoralPavilionVilla";
-import { PostEffects, type QualityTier } from "./effects/PostEffects";
+import { PostEffects } from "./effects/PostEffects";
 import { VillaMarkerProjector } from "@/components/hud/VillaMarker3D";
 
 const VILLA_DECK_Y = 1.15;
@@ -27,31 +27,27 @@ const VILLA_DECK_Y = 1.15;
 export function ResortCanvas() {
   const isMobile = useResortStore((s) => s.isMobile);
   const setIsMobile = useResortStore((s) => s.setIsMobile);
-
-  // Adaptive DPR & post-processing tier driven by PerformanceMonitor
-  const [dpr, setDpr] = useState<number>(1.5);
-  const [qualityTier, setQualityTier] = useState<QualityTier>("high");
+  const qualityTier = useResortStore((s) => s.qualityTier);
+  const downgradeQualityTier = useResortStore((s) => s.downgradeQualityTier);
 
   useEffect(() => {
     const mq = window.matchMedia("(max-width: 767px)");
     const sync = () => {
-      const mobile = mq.matches;
-      setIsMobile(mobile);
-      setDpr(mobile ? 1.25 : Math.min(window.devicePixelRatio || 1.5, 2));
-      setQualityTier(mobile ? "low" : "high");
+      setIsMobile(mq.matches);
     };
     sync();
     mq.addEventListener("change", sync);
     return () => mq.removeEventListener("change", sync);
   }, [setIsMobile]);
 
-  const maxDpr = isMobile ? 1.5 : 2;
+  const canvasDpr: number | [number, number] =
+    qualityTier === "low" ? 1 : qualityTier === "medium" ? [1, 1.25] : [1, 2];
 
   return (
     <div className="fixed inset-0 h-dvh w-screen overflow-hidden select-none">
       <Canvas
-        shadows="percentage"
-        dpr={dpr}
+        shadows={qualityTier === "low" ? false : "percentage"}
+        dpr={canvasDpr}
         camera={{
           fov: isMobile ? 58 : 42,
           near: 0.25,
@@ -61,7 +57,7 @@ export function ResortCanvas() {
             : OVERVIEW_CAMERA.desktop.position,
         }}
         gl={{
-          antialias: true,
+          antialias: qualityTier !== "low",
           powerPreference: "high-performance",
           toneMapping: THREE.ACESFilmicToneMapping,
           toneMappingExposure: 1.04,
@@ -73,18 +69,8 @@ export function ResortCanvas() {
           }
         }}
       >
-        <PerformanceMonitor
-          onIncline={() => {
-            setDpr((prev) => Math.min(maxDpr, +(prev + 0.25).toFixed(2)));
-            if (!isMobile) {
-              setQualityTier((tier) => (tier === "low" ? "medium" : "high"));
-            }
-          }}
-          onDecline={() => {
-            setDpr((prev) => Math.max(1, +(prev - 0.25).toFixed(2)));
-            setQualityTier((tier) => (tier === "high" ? "medium" : "low"));
-          }}
-        />
+        {/* Live FPS Safety Net: gracefully steps down high -> medium -> low if frame rate dips */}
+        <PerformanceMonitor onDecline={() => downgradeQualityTier()} />
 
         <Suspense fallback={null}>
           <AtmosphereController />
@@ -150,7 +136,7 @@ export function ResortCanvas() {
 
           <VillaMarkerProjector />
           <SceneManager />
-          <PostEffects isMobile={isMobile} qualityTier={qualityTier} />
+          <PostEffects qualityTier={qualityTier} />
         </Suspense>
       </Canvas>
     </div>

@@ -11,9 +11,13 @@ import { useResortStore } from "@/store/useResortStore";
 export function SeabedSand() {
   const matRef = useRef<THREE.MeshStandardMaterial | null>(null);
   const atmoRef = useRef(createAtmosphereState());
+  const qualityTier = useResortStore((s) => s.qualityTier);
+
+  const segments =
+    qualityTier === "low" ? 24 : qualityTier === "medium" ? 48 : 64;
 
   const { geometry, sandTexture } = useMemo(() => {
-    const geo = new THREE.PlaneGeometry(440, 440, 144, 144);
+    const geo = new THREE.PlaneGeometry(440, 440, segments, segments);
     geo.rotateX(-Math.PI / 2);
 
     const pos = geo.attributes.position;
@@ -27,7 +31,7 @@ export function SeabedSand() {
 
     const tex = typeof document !== "undefined" ? getSandTextures() : null;
     return { geometry: geo, sandTexture: tex };
-  }, []);
+  }, [segments]);
 
   useEffect(() => {
     return () => {

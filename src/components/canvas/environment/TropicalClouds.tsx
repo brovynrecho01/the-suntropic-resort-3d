@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import { Cloud, Clouds } from "@react-three/drei";
@@ -40,8 +40,25 @@ export function TropicalClouds() {
   const cloudsRootRef = useRef<THREE.Group | null>(null);
   const cloudMatRef = useRef<THREE.MeshLambertMaterial | null>(null);
   const atmoRef = useRef(createAtmosphereState());
+  const qualityTier = useResortStore((s) => s.qualityTier);
 
   const cloudDataUrl = useMemo(() => getProceduralCloudDataUrl(), []);
+
+  // Tiered cloud formations & segment counts to eliminate mobile alpha overdraw
+  const activeBanks = useMemo(() => {
+    if (qualityTier === "low") return CLOUD_BANKS.slice(0, 3);
+    if (qualityTier === "medium") return CLOUD_BANKS.slice(0, 5);
+    return CLOUD_BANKS;
+  }, [qualityTier]);
+
+  const cloudSegments =
+    qualityTier === "low" ? 6 : qualityTier === "medium" ? 10 : 18;
+  const cloudLimit =
+    qualityTier === "low" ? 48 : qualityTier === "medium" ? 80 : 160;
+
+  useEffect(() => {
+    cloudMatRef.current = null;
+  }, [qualityTier]);
 
   // Transient 60 FPS time-of-day cloud tinting & gentle trade-wind drift — ZERO React re-renders
   useFrame((state) => {
@@ -82,20 +99,21 @@ export function TropicalClouds() {
   return (
     <group ref={driftGroupRef} name="TropicalClouds">
       <Clouds
+        key={qualityTier}
         ref={cloudsRootRef}
         material={THREE.MeshLambertMaterial}
         texture={cloudDataUrl}
-        limit={160}
+        limit={cloudLimit}
         frustumCulled={false}
       >
-        {CLOUD_BANKS.map((bank) => (
+        {activeBanks.map((bank) => (
           <Cloud
             key={bank.seed}
             seed={bank.seed}
             position={bank.position}
             bounds={bank.bounds}
             volume={bank.volume}
-            segments={bank.segments}
+            segments={Math.min(bank.segments, cloudSegments)}
             concentrate="inside"
             growth={3.5}
             speed={0.08}

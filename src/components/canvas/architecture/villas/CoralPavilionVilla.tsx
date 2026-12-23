@@ -41,6 +41,9 @@ export function CoralPavilionVilla({
   isClusterClone = false,
 }: VillaPlacementProps = {}) {
   const interaction = useVillaInteraction(villaId);
+  const qualityTier = useResortStore((s) => s.qualityTier);
+  const renderInterior = !isClusterClone || qualityTier === "high";
+  const renderPointLight = !isClusterClone || qualityTier === "high";
 
   const stairTreadsRef = useRef<THREE.InstancedMesh | null>(null);
   const mullionsRef = useRef<THREE.InstancedMesh | null>(null);
@@ -400,8 +403,10 @@ export function CoralPavilionVilla({
         />
       </mesh>
 
-      {/* Complete Two-Story Suite Interior (rendered on ALL Hero & Cloned villas sharing singleton geometries) */}
-      <VillaInterior tier="coral" isClusterClone={isClusterClone} />
+      {/* Complete Two-Story Suite Interior (Hero always full; clones full on 'high', smart LOD culled on 'low'/'medium') */}
+      {renderInterior && (
+        <VillaInterior tier="coral" isClusterClone={isClusterClone} />
+      )}
 
       {/* Bronze Mullions + Full-Height Glazing (Ground & Upper) */}
       <instancedMesh
@@ -657,27 +662,31 @@ export function CoralPavilionVilla({
             />
           </instancedMesh>
 
-          {/* Flickering Warm Firelight PointLight (active on ALL Hero & Cloned rooftop firepits) */}
-          <pointLight
-            ref={fireLightRef}
-            position={[0, 0.85, 0]}
-            color="#ff8a2b"
-            intensity={0}
-            distance={14}
-            decay={2}
-          />
+          {/* Flickering Warm Firelight PointLight (clones keep animated flames/embers on all tiers) */}
+          {renderPointLight && (
+            <pointLight
+              ref={fireLightRef}
+              position={[0, 0.85, 0]}
+              color="#ff8a2b"
+              intensity={0}
+              distance={14}
+              decay={2}
+            />
+          )}
         </group>
       </group>
 
-      {/* Two-Story Warm Interior Illumination (active on ALL Hero & Cloned villas) */}
-      <pointLight
-        ref={groundLightRef}
-        position={[0.65, 2.35, -0.78]}
-        color="#ffba6b"
-        intensity={0}
-        distance={14}
-        decay={2}
-      />
+      {/* Two-Story Warm Interior Illumination */}
+      {renderPointLight && (
+        <pointLight
+          ref={groundLightRef}
+          position={[0.65, 2.35, -0.78]}
+          color="#ffba6b"
+          intensity={0}
+          distance={14}
+          decay={2}
+        />
+      )}
       {!isClusterClone && (
         <pointLight
           ref={upperLightRef}

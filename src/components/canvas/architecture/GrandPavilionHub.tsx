@@ -281,6 +281,8 @@ function WelcomeLoungeGrouping({
  * - Zone D: Relocated East-Wing Ocean-Facing Live Music Mini Stage facing inward toward diners with smooth GLSL volumetric beams
  */
 export function GrandPavilionHub() {
+  const qualityTier = useResortStore((s) => s.qualityTier);
+  const isHighTier = qualityTier === "high";
   const pilingsRef = useRef<THREE.InstancedMesh | null>(null);
   const plinthsRef = useRef<THREE.InstancedMesh | null>(null);
   const columnsRef = useRef<THREE.InstancedMesh | null>(null);
@@ -1378,21 +1380,31 @@ export function GrandPavilionHub() {
           />
         </instancedMesh>
 
-        {/* 36 Instanced Tinted Liquor Bottles & Glassware */}
+        {/* 36 Instanced Tinted Liquor Bottles & Glassware (transmission ONLY on 'high') */}
         <instancedMesh
           ref={bottlesRef}
           args={[undefined, undefined, instances.bottleMats.length]}
-          castShadow
+          castShadow={isHighTier}
           renderOrder={3}
         >
           <cylinderGeometry args={[0.35, 0.5, 1, 10]} />
-          <meshPhysicalMaterial
-            roughness={0.12}
-            metalness={0.08}
-            transmission={0.55}
-            transparent
-            opacity={0.9}
-          />
+          {isHighTier ? (
+            <meshPhysicalMaterial
+              roughness={0.12}
+              metalness={0.08}
+              transmission={0.55}
+              transparent
+              opacity={0.9}
+            />
+          ) : (
+            <meshStandardMaterial
+              roughness={0.1}
+              metalness={0.2}
+              transparent
+              opacity={0.62}
+              envMapIntensity={1.6}
+            />
+          )}
         </instancedMesh>
 
         {/* 6 Warm Hanging Brushed-Brass Bar Pendant Lights */}
@@ -1595,15 +1607,27 @@ export function GrandPavilionHub() {
           args={[furn.wineGlass, undefined, instances.wineGlassMats.length]}
           renderOrder={3}
         >
-          <meshPhysicalMaterial
-            color="#eefaff"
-            transmission={0.88}
-            transparent
-            opacity={0.95}
-            ior={1.5}
-            roughness={0.06}
-            metalness={0.05}
-          />
+          {isHighTier ? (
+            <meshPhysicalMaterial
+              color="#eefaff"
+              transmission={0.88}
+              transparent
+              opacity={0.95}
+              ior={1.5}
+              roughness={0.06}
+              metalness={0.05}
+            />
+          ) : (
+            <meshStandardMaterial
+              color="#eefaff"
+              transparent
+              opacity={0.34}
+              roughness={0.08}
+              metalness={0.22}
+              envMapIntensity={1.6}
+              depthWrite={false}
+            />
+          )}
         </instancedMesh>
       </group>
 

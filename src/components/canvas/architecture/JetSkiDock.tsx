@@ -294,7 +294,7 @@ function getSharedJetSkiGeos(): SharedJetSkiGeos {
  * with glossy clearcoat marine fiberglass livery, stepped vinyl saddle, smoked windscreen,
  * tubular handlebars, glowing digital dash, rear stainless grab bar & transient wave bobbing.
  */
-function JetSkiUnit({ spec }: { spec: JetSkiPlacement }) {
+function JetSkiUnit({ spec, isHighTier }: { spec: JetSkiPlacement; isHighTier: boolean }) {
   const rootRef = useRef<THREE.Group | null>(null);
   const geos = useMemo(() => getSharedJetSkiGeos(), []);
 
@@ -394,18 +394,30 @@ function JetSkiUnit({ spec }: { spec: JetSkiPlacement }) {
           <meshStandardMaterial color="#1a1e24" roughness={0.65} metalness={0.05} />
         </mesh>
 
-        {/* Smoked Translucent Sport Windscreen Visor */}
+        {/* Smoked Translucent Sport Windscreen Visor (transmission ONLY on 'high') */}
         <mesh position={[0, 0.72, 0.56]} rotation={[-0.58, 0, 0]} renderOrder={3}>
           <boxGeometry args={[0.42, 0.24, 0.022]} />
-          <meshPhysicalMaterial
-            color="#121a22"
-            transmission={0.6}
-            transparent
-            opacity={0.92}
-            roughness={0.08}
-            metalness={0.12}
-            ior={1.48}
-          />
+          {isHighTier ? (
+            <meshPhysicalMaterial
+              color="#121a22"
+              transmission={0.6}
+              transparent
+              opacity={0.92}
+              roughness={0.08}
+              metalness={0.12}
+              ior={1.48}
+            />
+          ) : (
+            <meshStandardMaterial
+              color="#121a22"
+              transparent
+              opacity={0.55}
+              roughness={0.08}
+              metalness={0.22}
+              envMapIntensity={1.5}
+              depthWrite={false}
+            />
+          )}
         </mesh>
 
         {/* Steering Column, Tubular Rubberized Handlebars & Glowing Digital Dash */}
@@ -445,6 +457,8 @@ function JetSkiUnit({ spec }: { spec: JetSkiPlacement }) {
  * - 4 glossy sculpted procedural Jet Skis gently bobbing in the Labuan Bajo lagoon
  */
 export function JetSkiDock() {
+  const qualityTier = useResortStore((s) => s.qualityTier);
+  const isHighTier = qualityTier === "high";
   const cleatsRef = useRef<THREE.InstancedMesh | null>(null);
   const rollersRef = useRef<THREE.InstancedMesh | null>(null);
   const marinaLightRef = useRef<THREE.PointLight | null>(null);
@@ -734,7 +748,7 @@ export function JetSkiDock() {
 
       {/* 4. Four Glossy Sculpted Procedural Jet Skis Gently Bobbing in the Bay */}
       {JET_SKIS.map((spec) => (
-        <JetSkiUnit key={spec.id} spec={spec} />
+        <JetSkiUnit key={spec.id} spec={spec} isHighTier={isHighTier} />
       ))}
 
       {/* Subtle Warm Dusk/Night Marina Glow */}

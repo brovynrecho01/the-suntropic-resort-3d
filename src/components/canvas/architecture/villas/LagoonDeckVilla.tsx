@@ -37,6 +37,9 @@ export function LagoonDeckVilla({
   isClusterClone = false,
 }: VillaPlacementProps = {}) {
   const interaction = useVillaInteraction(villaId);
+  const qualityTier = useResortStore((s) => s.qualityTier);
+  const renderInterior = !isClusterClone || qualityTier === "high";
+  const renderPointLight = !isClusterClone || qualityTier === "high";
 
   const netMeshRef = useRef<THREE.InstancedMesh | null>(null);
   const ladderRungsRef = useRef<THREE.InstancedMesh | null>(null);
@@ -311,8 +314,10 @@ export function LagoonDeckVilla({
         />
       </mesh>
 
-      {/* Complete Modular Suite Interior (rendered on ALL Hero & Cloned villas sharing singleton geometries) */}
-      <VillaInterior tier="lagoon" isClusterClone={isClusterClone} />
+      {/* Complete Modular Suite Interior (Hero always full; clones full on 'high', smart LOD culled on 'low'/'medium') */}
+      {renderInterior && (
+        <VillaInterior tier="lagoon" isClusterClone={isClusterClone} />
+      )}
 
       {/* Floor-to-Ceiling Panoramic Glass Panels & Bronze Mullions */}
       <instancedMesh
@@ -400,15 +405,17 @@ export function LagoonDeckVilla({
       {/* Private Sun Deck Lounger */}
       <SunLounger position={[1.95, 0.0, 1.9]} rotationY={Math.PI * 0.12} />
 
-      {/* Warm Dusk/Night Interior Illumination (active on ALL Hero & Cloned villas) */}
-      <pointLight
-        ref={interiorPointLightRef}
-        position={[0.45, 2.35, -0.6]}
-        color="#ffbb6e"
-        intensity={0}
-        distance={13}
-        decay={2}
-      />
+      {/* Warm Dusk/Night Interior Illumination (Hero always; clones on 'high', emissive glow on 'low'/'medium') */}
+      {renderPointLight && (
+        <pointLight
+          ref={interiorPointLightRef}
+          position={[0.45, 2.35, -0.6]}
+          color="#ffbb6e"
+          intensity={0}
+          distance={13}
+          decay={2}
+        />
+      )}
     </group>
   );
 }

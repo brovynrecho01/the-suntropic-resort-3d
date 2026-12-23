@@ -7,33 +7,35 @@ import {
   ToneMapping,
 } from "@react-three/postprocessing";
 import { ToneMappingMode } from "postprocessing";
+import type { QualityTier } from "@/lib/gpuDetector";
 
-export type QualityTier = "high" | "medium" | "low";
+export type { QualityTier };
 
 export interface PostEffectsProps {
-  isMobile: boolean;
   qualityTier: QualityTier;
 }
 
 /**
- * Adaptive post-processing stack:
- * - Desktop High: Full-res N8AO contact shadows + selective HDR Bloom + ACES Filmic ToneMapping
- * - Desktop Medium: Half-res N8AO + selective Bloom + ACES Filmic
- * - Mobile / Low GPU: Disables N8AO for 60 FPS lock while keeping selective Bloom + ACES Filmic
+ * Tiered Post-Processing Engine:
+ * - 'high': Full N8AO contact shadows + selective HDR Bloom + ACES Filmic ToneMapping
+ * - 'medium': Lightweight selective Bloom + ACES Filmic ONLY (skips N8AO)
+ * - 'low': Returns null (completely unmounts EffectComposer to save mobile VRAM & fill-rate,
+ *          relying purely on native WebGL ACESFilmicToneMapping)
  */
-export function PostEffects({ isMobile, qualityTier }: PostEffectsProps) {
-  const enableAO = !isMobile && qualityTier !== "low";
-  const halfResAO = qualityTier === "medium";
+export function PostEffects({ qualityTier }: PostEffectsProps) {
+  if (qualityTier === "low") {
+    return null;
+  }
 
-  if (enableAO) {
+  if (qualityTier === "high") {
     return (
       <EffectComposer multisampling={0} enableNormalPass={false}>
         <N8AO
           aoRadius={0.62}
           distanceFalloff={0.85}
           intensity={1.25}
-          quality={halfResAO ? "performance" : "medium"}
-          halfRes={halfResAO}
+          quality="medium"
+          halfRes={false}
         />
         <Bloom
           mipmapBlur
@@ -53,8 +55,8 @@ export function PostEffects({ isMobile, qualityTier }: PostEffectsProps) {
         mipmapBlur
         luminanceThreshold={1.15}
         luminanceSmoothing={0.22}
-        intensity={0.34}
-        radius={0.5}
+        intensity={0.4}
+        radius={0.52}
       />
       <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
     </EffectComposer>

@@ -18,6 +18,7 @@ import {
   calculateNights,
   getOffsetDateString,
 } from "@/config/whatsapp.config";
+import { detectQualityTier, type QualityTier } from "@/lib/gpuDetector";
 
 export type HudTheme = "dark" | "light";
 export type ViewMode = "aerial" | "exterior" | "pov";
@@ -35,6 +36,9 @@ interface ResortState {
   viewMode: ViewMode;
   activeRoom: AnyRoomId;
   isMobile: boolean;
+
+  // Auto-detected GPU Quality Tier ('high' | 'medium' | 'low') with live FPS downgrade safety net
+  qualityTier: QualityTier;
 
   // Satu Laman booking sheet & stay state
   isBookingOpen: boolean;
@@ -56,6 +60,8 @@ interface ResortState {
   exitSuitePov: () => void;
   resetToAerial: () => void;
   setIsMobile: (mobile: boolean) => void;
+  setQualityTier: (tier: QualityTier) => void;
+  downgradeQualityTier: () => void;
   setBookingOpen: (open: boolean) => void;
   setSheetExpanded: (expanded: boolean) => void;
   setCheckIn: (dateStr: string) => void;
@@ -66,6 +72,8 @@ interface ResortState {
 const INITIAL_TIME = 0.48;
 const DEFAULT_CHECK_IN = getOffsetDateString(1);
 const DEFAULT_CHECK_OUT = getOffsetDateString(4);
+const INITIAL_QUALITY_TIER: QualityTier =
+  typeof window !== "undefined" ? detectQualityTier() : "medium";
 
 export const useResortStore = create<ResortState>((set, get) => ({
   timeProgress: INITIAL_TIME,
@@ -78,6 +86,7 @@ export const useResortStore = create<ResortState>((set, get) => ({
   viewMode: "aerial",
   activeRoom: "bedroom",
   isMobile: false,
+  qualityTier: INITIAL_QUALITY_TIER,
 
   isBookingOpen: false,
   isSheetExpanded: false,
@@ -223,6 +232,21 @@ export const useResortStore = create<ResortState>((set, get) => ({
   setIsMobile: (mobile: boolean) => {
     if (get().isMobile !== mobile) {
       set({ isMobile: mobile });
+    }
+  },
+
+  setQualityTier: (tier: QualityTier) => {
+    if (get().qualityTier !== tier) {
+      set({ qualityTier: tier });
+    }
+  },
+
+  downgradeQualityTier: () => {
+    const current = get().qualityTier;
+    if (current === "high") {
+      set({ qualityTier: "medium" });
+    } else if (current === "medium") {
+      set({ qualityTier: "low" });
     }
   },
 

@@ -11,10 +11,14 @@ import { useResortStore } from "@/store/useResortStore";
 export function OceanWater() {
   const materialRef = useRef<THREE.ShaderMaterial | null>(null);
   const atmoRef = useRef(createAtmosphereState());
+  const qualityTier = useResortStore((s) => s.qualityTier);
 
-  // Non-linearly stretched grid: dense wave resolution across the ±140m resort lagoon, extending seamlessly to ±540m horizon
+  const segments =
+    qualityTier === "low" ? 48 : qualityTier === "medium" ? 80 : 128;
+
+  // Non-linearly stretched grid: tiered resolution (48 / 80 / 128) extending seamlessly to ±540m horizon
   const geometry = useMemo(() => {
-    const geo = new THREE.PlaneGeometry(2, 2, 200, 200);
+    const geo = new THREE.PlaneGeometry(2, 2, segments, segments);
     geo.rotateX(-Math.PI / 2);
 
     const pos = geo.attributes.position;
@@ -29,7 +33,7 @@ export function OceanWater() {
     pos.needsUpdate = true;
     geo.computeBoundingSphere();
     return geo;
-  }, []);
+  }, [segments]);
 
   const uniforms = useMemo(
     () => ({

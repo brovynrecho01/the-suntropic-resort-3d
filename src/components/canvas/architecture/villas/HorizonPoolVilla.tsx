@@ -33,12 +33,16 @@ export function HorizonPoolVilla({
   isClusterClone = false,
 }: VillaPlacementProps = {}) {
   const interaction = useVillaInteraction(villaId);
+  const qualityTier = useResortStore((s) => s.qualityTier);
+  const isHighTier = qualityTier === "high";
+  const renderInterior = !isClusterClone || isHighTier;
+  const renderPointLight = !isClusterClone || isHighTier;
 
   const pergolaLouversRef = useRef<THREE.InstancedMesh | null>(null);
   const mullionsRef = useRef<THREE.InstancedMesh | null>(null);
 
   const poolWaterMeshRef = useRef<THREE.Mesh | null>(null);
-  const poolWaterMatRef = useRef<THREE.MeshPhysicalMaterial | null>(null);
+  const poolWaterMatRef = useRef<THREE.MeshStandardMaterial | null>(null);
   const poolLedMatRef = useRef<THREE.MeshStandardMaterial | null>(null);
   const poolLightRef = useRef<THREE.PointLight | null>(null);
 
@@ -298,8 +302,10 @@ export function HorizonPoolVilla({
         />
       </mesh>
 
-      {/* Complete Modular Suite Interior (rendered on ALL Hero & Cloned villas sharing singleton geometries) */}
-      <VillaInterior tier="horizon" isClusterClone={isClusterClone} />
+      {/* Complete Modular Suite Interior (Hero always full; clones full on 'high', smart LOD culled on 'low'/'medium') */}
+      {renderInterior && (
+        <VillaInterior tier="horizon" isClusterClone={isClusterClone} />
+      )}
 
       {/* Bronze Glazing Mullions + Panoramic Glass */}
       <instancedMesh
@@ -395,60 +401,99 @@ export function HorizonPoolVilla({
           />
         </mesh>
 
-        {/* Luminous Turquoise Infinity Pool Water Surface */}
+        {/* Luminous Turquoise Infinity Pool Water Surface (tiered: Physical on 'high', lightweight Standard on 'low'/'medium') */}
         <mesh ref={poolWaterMeshRef} position={[0.04, 0.58, 0.04]} renderOrder={3}>
           <boxGeometry args={[3.62, 0.42, 2.52]} />
-          <meshPhysicalMaterial
-            ref={poolWaterMatRef}
-            color="#20e5dc"
-            emissive="#0fd9d9"
-            emissiveIntensity={0.08}
-            transparent
-            opacity={0.78}
-            roughness={0.08}
-            metalness={0.05}
-            ior={1.33}
-            reflectivity={0.9}
-          />
+          {isHighTier ? (
+            <meshPhysicalMaterial
+              ref={poolWaterMatRef as React.RefObject<THREE.MeshPhysicalMaterial | null>}
+              color="#20e5dc"
+              emissive="#0fd9d9"
+              emissiveIntensity={0.08}
+              transparent
+              opacity={0.78}
+              roughness={0.08}
+              metalness={0.05}
+              ior={1.33}
+              reflectivity={0.9}
+            />
+          ) : (
+            <meshStandardMaterial
+              ref={poolWaterMatRef}
+              color="#1abc9c"
+              emissive="#0fd9d9"
+              emissiveIntensity={0.08}
+              transparent
+              opacity={0.72}
+              roughness={0.1}
+              metalness={0.08}
+            />
+          )}
         </mesh>
 
-        {/* Structural Transmissive Acrylic/Glass Infinity Pool Edges (South & East) */}
+        {/* Structural Infinity Pool Edges (transmission ONLY on 'high'; zero extra render passes on 'low'/'medium') */}
         <mesh position={[0.05, 0.43, 1.44]} renderOrder={4}>
           <boxGeometry args={[3.64, 0.58, 0.08]} />
-          <meshPhysicalMaterial
-            color="#c7f9ff"
-            transmission={0.92}
-            transparent
-            opacity={1}
-            ior={1.49}
-            thickness={0.35}
-            roughness={0.05}
-            metalness={0.02}
-          />
+          {isHighTier ? (
+            <meshPhysicalMaterial
+              color="#c7f9ff"
+              transmission={0.92}
+              transparent
+              opacity={1}
+              ior={1.49}
+              thickness={0.35}
+              roughness={0.05}
+              metalness={0.02}
+            />
+          ) : (
+            <meshStandardMaterial
+              color="#c7f9ff"
+              transparent
+              opacity={0.32}
+              roughness={0.08}
+              metalness={0.18}
+              envMapIntensity={1.6}
+              depthWrite={false}
+            />
+          )}
         </mesh>
         <mesh position={[1.99, 0.43, 0.05]} renderOrder={4}>
           <boxGeometry args={[0.08, 0.58, 2.56]} />
-          <meshPhysicalMaterial
-            color="#c7f9ff"
-            transmission={0.92}
-            transparent
-            opacity={1}
-            ior={1.49}
-            thickness={0.35}
-            roughness={0.05}
-            metalness={0.02}
-          />
+          {isHighTier ? (
+            <meshPhysicalMaterial
+              color="#c7f9ff"
+              transmission={0.92}
+              transparent
+              opacity={1}
+              ior={1.49}
+              thickness={0.35}
+              roughness={0.05}
+              metalness={0.02}
+            />
+          ) : (
+            <meshStandardMaterial
+              color="#c7f9ff"
+              transparent
+              opacity={0.32}
+              roughness={0.08}
+              metalness={0.18}
+              envMapIntensity={1.6}
+              depthWrite={false}
+            />
+          )}
         </mesh>
 
-        {/* Localized Dusk/Night Underwater Turquoise Pool Glow (active on ALL Hero & Cloned pools) */}
-        <pointLight
-          ref={poolLightRef}
-          position={[0.1, 0.85, 0.2]}
-          color="#24f0e8"
-          intensity={0}
-          distance={12}
-          decay={2}
-        />
+        {/* Localized Dusk/Night Underwater Turquoise Pool Glow */}
+        {renderPointLight && (
+          <pointLight
+            ref={poolLightRef}
+            position={[0.1, 0.85, 0.2]}
+            color="#24f0e8"
+            intensity={0}
+            distance={12}
+            decay={2}
+          />
+        )}
       </group>
 
       {/* SIGNATURE FEATURE #2: Slatted Matte-Black Steel Pergola (InstancedMesh) */}
@@ -467,15 +512,17 @@ export function HorizonPoolVilla({
       {/* Poolside Sun Loungers beneath the Slatted Pergola */}
       <SunLoungerGroup placements={POOL_LOUNGERS} />
 
-      {/* Warm Dusk/Night Interior Illumination (active on ALL Hero & Cloned villas) */}
-      <pointLight
-        ref={interiorLightRef}
-        position={[0.2, 2.35, -1.7]}
-        color="#ffba6b"
-        intensity={0}
-        distance={15}
-        decay={2}
-      />
+      {/* Warm Dusk/Night Interior Illumination */}
+      {renderPointLight && (
+        <pointLight
+          ref={interiorLightRef}
+          position={[0.2, 2.35, -1.7]}
+          color="#ffba6b"
+          intensity={0}
+          distance={15}
+          decay={2}
+        />
+      )}
     </group>
   );
 }
