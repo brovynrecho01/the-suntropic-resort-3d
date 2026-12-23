@@ -22,6 +22,11 @@ import type { QualityTier } from "@/lib/gpuDetector";
 
 export type HudTheme = "dark" | "light";
 export type ViewMode = "aerial" | "exterior" | "pov";
+export type ReceptionServiceTab =
+  | "reservation"
+  | "room-service"
+  | "restaurant"
+  | "concierge";
 
 interface ResortState {
   // Continuous 0.0 -> 1.0 solar cycle (read transiently via getState() inside 3D useFrame)
@@ -43,6 +48,8 @@ interface ResortState {
   // Satu Laman booking sheet & stay state
   isBookingOpen: boolean;
   isSheetExpanded: boolean;
+  isReceptionOpen: boolean;
+  receptionTab: ReceptionServiceTab;
   checkIn: string;
   checkOut: string;
   guests: number;
@@ -65,6 +72,9 @@ interface ResortState {
   upgradeQualityTier: () => void;
   setBookingOpen: (open: boolean) => void;
   setSheetExpanded: (expanded: boolean) => void;
+  openReceptionHub: (tab?: ReceptionServiceTab) => void;
+  setReceptionTab: (tab: ReceptionServiceTab) => void;
+  closeReceptionHub: () => void;
   setCheckIn: (dateStr: string) => void;
   setCheckOut: (dateStr: string) => void;
   setGuests: (count: number) => void;
@@ -90,6 +100,8 @@ export const useResortStore = create<ResortState>((set, get) => ({
 
   isBookingOpen: false,
   isSheetExpanded: false,
+  isReceptionOpen: false,
+  receptionTab: "reservation",
   checkIn: DEFAULT_CHECK_IN,
   checkOut: DEFAULT_CHECK_OUT,
   guests: 2,
@@ -145,6 +157,7 @@ export const useResortStore = create<ResortState>((set, get) => ({
       selectedVillaId: id,
       viewMode: "exterior",
       activeRoom: "bedroom",
+      isReceptionOpen: false,
       guests: clampedGuests,
     });
   },
@@ -157,6 +170,7 @@ export const useResortStore = create<ResortState>((set, get) => ({
       activeRoom: "reception",
       isBookingOpen: false,
       isSheetExpanded: false,
+      isReceptionOpen: false,
     });
   },
 
@@ -226,6 +240,7 @@ export const useResortStore = create<ResortState>((set, get) => ({
       viewMode: "aerial",
       isBookingOpen: false,
       isSheetExpanded: false,
+      isReceptionOpen: false,
     });
   },
 
@@ -253,6 +268,7 @@ export const useResortStore = create<ResortState>((set, get) => ({
     set({
       isBookingOpen: open,
       isSheetExpanded: open,
+      ...(open ? { isReceptionOpen: false } : {}),
     });
   },
 
@@ -260,7 +276,25 @@ export const useResortStore = create<ResortState>((set, get) => ({
     set({
       isSheetExpanded: expanded,
       isBookingOpen: expanded,
+      ...(expanded ? { isReceptionOpen: false } : {}),
     });
+  },
+
+  openReceptionHub: (tab?: ReceptionServiceTab) => {
+    set((state) => ({
+      isReceptionOpen: true,
+      receptionTab: tab ?? state.receptionTab,
+      isBookingOpen: false,
+      isSheetExpanded: false,
+    }));
+  },
+
+  setReceptionTab: (tab: ReceptionServiceTab) => {
+    set({ receptionTab: tab });
+  },
+
+  closeReceptionHub: () => {
+    set({ isReceptionOpen: false });
   },
 
   setCheckIn: (dateStr: string) => {

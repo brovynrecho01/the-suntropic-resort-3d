@@ -15,9 +15,17 @@ import {
   getPavilionSignTexture,
   getReceptionPmsScreenTexture,
   getTeakTextures,
+  getThatchStrawTextures,
   getTravertineStoneTextures,
   getWovenRattanTextures,
 } from "@/lib/proceduralTextures";
+import {
+  buildEllipticalShellDeckGeos,
+  buildSeashellCanopySystem,
+  isInsideShellDeck,
+  PAVILION_DECK_Y,
+  sampleShellDeckPoint,
+} from "@/lib/seashellPavilionGeo";
 import { createVolumetricBeamMaterial } from "@/shaders/volumetricBeam";
 import { useResortStore } from "@/store/useResortStore";
 import { BollardLightGroup } from "./primitives/BollardLight";
@@ -28,85 +36,68 @@ import {
 } from "../vegetation/TropicalBush";
 
 const HUB_WORLD_POS: [number, number, number] = GRAND_PAVILION.position;
-const DECK_Y = 0.85;
-const HUB_W = 64;
-const HUB_D = 42;
-const ROOF_EAVE_Y = DECK_Y + 4.5; // 5.35m world (4.5m above deck)
-const ROOF_RIDGE_Y = DECK_Y + 7.5; // 8.35m world (7.5m above deck)
-
-/** Graceful concave Nusantara-modern roof height profile along local Z */
-function sampleRoofY(z: number, halfDepth: number): number {
-  const t = Math.min(1, Math.max(0, Math.abs(z) / halfDepth));
-  return (
-    ROOF_EAVE_Y +
-    (ROOF_RIDGE_Y - ROOF_EAVE_Y) * Math.pow(Math.max(0, 1 - t), 1.55)
-  );
-}
-
-function buildSweepingRoofGeometry(
-  width: number,
-  depth: number,
-  yOffset: number
-): THREE.BufferGeometry {
-  const geo = new THREE.PlaneGeometry(width, depth, 24, 32);
-  geo.rotateX(-Math.PI / 2);
-
-  const pos = geo.attributes.position;
-  const halfD = depth * 0.5;
-  for (let i = 0; i < pos.count; i++) {
-    const z = pos.getZ(i);
-    pos.setY(i, sampleRoofY(z, halfD) + yOffset);
-  }
-  pos.needsUpdate = true;
-  geo.computeVertexNormals();
-  return geo;
-}
+const DECK_Y = PAVILION_DECK_Y;
 
 interface SpotlightSpec {
-  offset: number; // along stage front truss (-5.2 -> +5.2)
+  offset: number;
   color: string;
   phase: number;
   isMover: boolean;
 }
 
 const STAGE_SPOTLIGHTS: SpotlightSpec[] = [
-  { offset: -5.1, color: "#ffb347", phase: 0.0, isMover: false },
-  { offset: -3.65, color: "#48dbfb", phase: 0.9, isMover: true },
-  { offset: -2.2, color: "#ff6b6b", phase: 1.8, isMover: false },
-  { offset: -0.75, color: "#ffb347", phase: 2.6, isMover: false },
-  { offset: 0.75, color: "#48dbfb", phase: 3.4, isMover: false },
-  { offset: 2.2, color: "#ff6b6b", phase: 4.1, isMover: false },
-  { offset: 3.65, color: "#ffb347", phase: 5.0, isMover: true },
-  { offset: 5.1, color: "#48dbfb", phase: 5.7, isMover: false },
+  { offset: -4.7, color: "#ffb347", phase: 0.0, isMover: false },
+  { offset: -3.35, color: "#48dbfb", phase: 0.9, isMover: true },
+  { offset: -2.0, color: "#ff6b6b", phase: 1.8, isMover: false },
+  { offset: -0.68, color: "#ffb347", phase: 2.6, isMover: false },
+  { offset: 0.68, color: "#48dbfb", phase: 3.4, isMover: false },
+  { offset: 2.0, color: "#ff6b6b", phase: 4.1, isMover: false },
+  { offset: 3.35, color: "#ffb347", phase: 5.0, isMover: true },
+  { offset: 4.7, color: "#48dbfb", phase: 5.7, isMover: false },
 ];
 
-// Perimeter coastal coconut palms framing the 4 corners & edges of the Grand Pavilion
-const HUB_PALMS: PalmInstanceConfig[] = [
-  { position: [-30.4, DECK_Y + 0.52, 19.6], height: 7.4, lean: 1.85, leanAngle: 2.45, scale: 1.08, seed: 1101 },
-  { position: [-28.8, DECK_Y + 0.52, 19.8], height: 5.9, lean: 1.4, leanAngle: 2.1, scale: 0.92, seed: 1102 },
-  { position: [30.4, DECK_Y + 0.52, 19.6], height: 7.6, lean: 1.8, leanAngle: 0.65, scale: 1.1, seed: 1103 },
-  { position: [28.8, DECK_Y + 0.52, 19.8], height: 6.1, lean: 1.35, leanAngle: 0.95, scale: 0.94, seed: 1104 },
-  { position: [-30.4, DECK_Y + 0.52, -19.4], height: 7.2, lean: 1.75, leanAngle: -2.45, scale: 1.05, seed: 1105 },
-  { position: [30.4, DECK_Y + 0.52, -19.4], height: 7.5, lean: 1.8, leanAngle: -0.65, scale: 1.08, seed: 1106 },
-  { position: [-30.5, DECK_Y + 0.52, 0.5], height: 6.5, lean: 1.65, leanAngle: 3.05, scale: 0.98, seed: 1107 },
-  { position: [30.5, DECK_Y + 0.52, 10.5], height: 6.7, lean: 1.65, leanAngle: 0.25, scale: 1.0, seed: 1108 },
+// Parametric coastal coconut palms hugging the curved elliptical seashell perimeter
+// (leaves North jetty entrance and East stage ocean backdrop unobstructed!)
+const PALM_THETAS: Array<{ theta: number; h: number; lean: number; scale: number; seed: number }> = [
+  { theta: 2.68, h: 7.4, lean: 1.8, scale: 1.08, seed: 1101 },
+  { theta: 2.25, h: 6.1, lean: 1.45, scale: 0.94, seed: 1102 },
+  { theta: 1.25, h: 6.8, lean: 1.6, scale: 1.0, seed: 1103 },
+  { theta: 0.62, h: 7.5, lean: 1.85, scale: 1.08, seed: 1104 },
+  { theta: -0.82, h: 7.2, lean: 1.7, scale: 1.04, seed: 1105 },
+  { theta: -2.32, h: 7.3, lean: 1.75, scale: 1.06, seed: 1106 },
+  { theta: -2.85, h: 6.4, lean: 1.55, scale: 0.96, seed: 1107 },
+  { theta: 1.88, h: 6.2, lean: 1.4, scale: 0.92, seed: 1108 },
 ];
+
+const HUB_PALMS: PalmInstanceConfig[] = PALM_THETAS.map((p) => {
+  const [px, pz] = sampleShellDeckPoint(p.theta, 0.945);
+  return {
+    position: [px, DECK_Y + 0.48, pz],
+    height: p.h,
+    lean: p.lean,
+    leanAngle: p.theta,
+    scale: p.scale,
+    seed: p.seed,
+  };
+});
 
 const HUB_BUSHES: BushClusterConfig[] = [
-  // Outer perimeter planter foliage
-  { position: [-30.4, DECK_Y + 0.5, 19.6], radius: 0.52, leafCount: 16, scale: 1.05, seed: 1201 },
-  { position: [30.4, DECK_Y + 0.5, 19.6], radius: 0.52, leafCount: 16, scale: 1.05, seed: 1202 },
-  { position: [-30.4, DECK_Y + 0.5, -19.4], radius: 0.52, leafCount: 16, scale: 1.05, seed: 1203 },
-  { position: [30.4, DECK_Y + 0.5, -19.4], radius: 0.52, leafCount: 16, scale: 1.05, seed: 1204 },
-  { position: [-30.5, DECK_Y + 0.5, 0.5], radius: 0.48, leafCount: 14, scale: 0.96, seed: 1205 },
-  { position: [30.5, DECK_Y + 0.5, 10.5], radius: 0.48, leafCount: 14, scale: 0.96, seed: 1206 },
-  { position: [-10.5, DECK_Y + 0.5, -19.8], radius: 0.48, leafCount: 14, scale: 0.95, seed: 1207 },
-  { position: [10.5, DECK_Y + 0.5, -19.8], radius: 0.48, leafCount: 14, scale: 0.95, seed: 1208 },
-  { position: [-10.5, DECK_Y + 0.5, 19.8], radius: 0.48, leafCount: 14, scale: 0.95, seed: 1209 },
-  { position: [10.5, DECK_Y + 0.5, 19.8], radius: 0.48, leafCount: 14, scale: 0.95, seed: 1210 },
-  // Flanking Reception Desk Sculpted Floor Planter Foliage (multi-tiered lush tropical accent)
-  { position: [-5.15, DECK_Y + 0.62, 14.4], radius: 0.36, leafCount: 18, scale: 0.92, seed: 1251 },
-  { position: [5.15, DECK_Y + 0.62, 14.4], radius: 0.36, leafCount: 18, scale: 0.92, seed: 1252 },
+  ...PALM_THETAS.map((p, idx) => {
+    const [px, pz] = sampleShellDeckPoint(p.theta, 0.945);
+    return {
+      position: [px, DECK_Y + 0.46, pz] as [number, number, number],
+      radius: 0.5,
+      leafCount: 15,
+      scale: 1.0,
+      seed: 1201 + idx,
+    };
+  }),
+  // Flanking North arrival threshold tropical planters
+  { position: [-5.8, DECK_Y + 0.46, -21.2], radius: 0.46, leafCount: 14, scale: 0.94, seed: 1230 },
+  { position: [5.8, DECK_Y + 0.46, -21.2], radius: 0.46, leafCount: 14, scale: 0.94, seed: 1231 },
+  // Flanking Curved Reception Desk sculpted travertine floor planters
+  { position: [-4.85, DECK_Y + 0.62, 13.45], radius: 0.36, leafCount: 18, scale: 0.92, seed: 1251 },
+  { position: [4.85, DECK_Y + 0.62, 13.45], radius: 0.36, leafCount: 18, scale: 0.92, seed: 1252 },
 ];
 
 /**
@@ -115,6 +106,7 @@ const HUB_BUSHES: BushClusterConfig[] = [
  */
 function WelcomeLoungeGrouping({
   position,
+  rotationY = 0,
   boucle,
   rattan,
   teakRich,
@@ -122,6 +114,7 @@ function WelcomeLoungeGrouping({
   ikat,
 }: {
   position: [number, number, number];
+  rotationY?: number;
   boucle: ReturnType<typeof getBoucleFabricTextures> | null;
   rattan: ReturnType<typeof getWovenRattanTextures> | null;
   teakRich: ReturnType<typeof getNaturalTeakRichTextures> | null;
@@ -131,10 +124,9 @@ function WelcomeLoungeGrouping({
   const furn = useMemo(() => getSculptedFurnitureGeos(), []);
 
   return (
-    <group position={position}>
-      {/* Woven Flores Ikat Area Rug */}
+    <group position={position} rotation={[0, rotationY, 0]}>
       <mesh position={[0, 0.015, 0]} receiveShadow renderOrder={2}>
-        <boxGeometry args={[5.8, 0.03, 4.2]} />
+        <boxGeometry args={[5.4, 0.03, 3.9]} />
         <meshStandardMaterial
           map={ikat?.map ?? null}
           bumpMap={ikat?.bumpMap ?? null}
@@ -143,18 +135,17 @@ function WelcomeLoungeGrouping({
         />
       </mesh>
 
-      {/* Low-Profile Sculpted Cream Bouclé Sofa (North-facing) */}
-      <group position={[0, 0, 1.35]}>
+      <group position={[0, 0, 1.25]}>
         <mesh position={[0, 0.14, 0]} castShadow receiveShadow renderOrder={2}>
-          <boxGeometry args={[3.4, 0.18, 1.02]} />
+          <boxGeometry args={[3.2, 0.18, 0.98]} />
           <meshStandardMaterial map={teakRich?.map ?? null} roughness={0.46} />
         </mesh>
-        {[-1.06, 0, 1.06].map((sx) => (
+        {[-1.0, 0, 1.0].map((sx) => (
           <mesh
             key={sx}
             geometry={furn.chairCushion}
             position={[sx, -0.1, 0.02]}
-            scale={[2.25, 2.1, 1.95]}
+            scale={[2.15, 2.1, 1.9]}
             castShadow
             receiveShadow
             renderOrder={2}
@@ -169,13 +160,13 @@ function WelcomeLoungeGrouping({
             />
           </mesh>
         ))}
-        {[-1.04, 0, 1.04].map((sx) => (
+        {[-0.98, 0, 0.98].map((sx) => (
           <mesh
             key={`back-${sx}`}
             geometry={furn.chairCushion}
-            position={[sx, 0.62, 0.34]}
+            position={[sx, 0.62, 0.32]}
             rotation={[Math.PI * 0.46, 0, 0]}
-            scale={[2.2, 2.2, 1.1]}
+            scale={[2.1, 2.15, 1.1]}
             castShadow
             renderOrder={2}
           >
@@ -191,13 +182,12 @@ function WelcomeLoungeGrouping({
         ))}
       </group>
 
-      {/* Two Flanking Sculpted Mid-Century Rattan Lounge Armchairs (Scaled Sculpted Chair) */}
-      {[-2.15, 2.15].map((ax, i) => (
+      {[-2.02, 2.02].map((ax, i) => (
         <group
           key={ax}
-          position={[ax, 0, -0.25]}
+          position={[ax, 0, -0.22]}
           rotation={[0, i === 0 ? Math.PI * 0.42 : -Math.PI * 0.42, 0]}
-          scale={[1.45, 1.08, 1.45]}
+          scale={[1.4, 1.06, 1.4]}
         >
           <mesh geometry={furn.chairLegs} castShadow renderOrder={2}>
             <meshPhysicalMaterial
@@ -228,12 +218,10 @@ function WelcomeLoungeGrouping({
         </group>
       ))}
 
-      {/* Sculpted Travertine Coffee Table + Ceramic Tea Set */}
       <group position={[0, 0, -0.15]}>
         <mesh
           geometry={furn.tablePedestal}
-          position={[0, 0, 0]}
-          scale={[1.2, 0.52, 1.2]}
+          scale={[1.18, 0.52, 1.18]}
           castShadow
           receiveShadow
           renderOrder={2}
@@ -243,7 +231,7 @@ function WelcomeLoungeGrouping({
         <mesh
           geometry={furn.tableTop4}
           position={[0, 0.39, 0]}
-          scale={[1.18, 1.0, 0.78]}
+          scale={[1.14, 1.0, 0.76]}
           castShadow
           receiveShadow
           renderOrder={2}
@@ -256,12 +244,12 @@ function WelcomeLoungeGrouping({
             clearcoat={0.16}
           />
         </mesh>
-        <mesh position={[0.18, 0.44, 0.05]} castShadow renderOrder={2}>
-          <cylinderGeometry args={[0.14, 0.16, 0.05, 16]} />
+        <mesh position={[0.16, 0.44, 0.05]} castShadow renderOrder={2}>
+          <cylinderGeometry args={[0.13, 0.15, 0.05, 16]} />
           <meshStandardMaterial color="#d8cfc0" roughness={0.45} />
         </mesh>
-        <mesh position={[-0.22, 0.5, -0.08]} castShadow renderOrder={2}>
-          <cylinderGeometry args={[0.07, 0.1, 0.18, 14]} />
+        <mesh position={[-0.2, 0.5, -0.07]} castShadow renderOrder={2}>
+          <cylinderGeometry args={[0.065, 0.095, 0.18, 14]} />
           <meshStandardMaterial color="#8f6745" roughness={0.5} />
         </mesh>
       </group>
@@ -270,23 +258,17 @@ function WelcomeLoungeGrouping({
 }
 
 /**
- * GRAND CENTRAL OVERWATER PAVILION (MAIN HUB) — [-22, 0, 30]
- * Phase 8 Upgraded Architecture:
- * - Anchored cleanly on the South-West flank so initial Hero view of the lagoon & villas is 100% unobstructed
- * - Wide-open welcoming North Jetty Arrival Promenade (zero stage/walls blocking arrival)
- * - Zone A: 5-Star Reception Desk with dual glowing PMS monitors, leather desk mats, keyboards, brass pen holders,
- *           sculpted ribbed ceramic orchid vase & flanking sculpted stone/terracotta floral floor planters
- * - Zone B: Signature L-Shaped Overwater Bar (sculpted bar stools, backlit bottles, pendants) & Open Live Kitchen
- * - Zone C: Grand Restaurant (20 beveled teak dining tables, 96 ergonomic sculpted rattan & bouclé chairs, wine glasses)
- * - Zone D: Relocated East-Wing Ocean-Facing Live Music Mini Stage facing inward toward diners with smooth GLSL volumetric beams
+ * SCULPTURAL SEASHELL GRAND CENTRAL PAVILION (MAIN HUB) — [-22, 0, 30]
+ * Phase 12 Landmark Redesign:
+ * - Elliptical / softly scalloped coastal seashell floating deck (64m x 46m) with concentric travertine promenade
+ * - 3 Overlapping abstract asymmetric sculptural seashell canopy vaults clad in procedural Alang-Alang thatchStraw PBR
+ * - Layered feathered straw-fringe eave silhouette + 360 instanced straw-tuft edge clusters backlit at Dusk/Night
+ * - 6 monumental inner-core concrete & V-twin glulam-teak piers + 18 tapered sweeping cantilever ribs + steel V-struts
+ * - Interactive Curved Receptionist Desk clickable in 3D to launch the 4-Service Receptionist Hub
  */
 export function GrandPavilionHub() {
-  const qualityTier = useResortStore((s) => s.qualityTier);
-  const isHighTier = qualityTier === "high";
   const pilingsRef = useRef<THREE.InstancedMesh | null>(null);
-  const plinthsRef = useRef<THREE.InstancedMesh | null>(null);
-  const columnsRef = useRef<THREE.InstancedMesh | null>(null);
-  const raftersRef = useRef<THREE.InstancedMesh | null>(null);
+  const strawTuftsRef = useRef<THREE.InstancedMesh | null>(null);
   const plantersRef = useRef<THREE.InstancedMesh | null>(null);
   const slatsRef = useRef<THREE.InstancedMesh | null>(null);
 
@@ -313,6 +295,7 @@ export function GrandPavilionHub() {
   const barPendantMatsRef = useRef<Array<THREE.MeshStandardMaterial | null>>([]);
   const grillGlowMatRef = useRef<THREE.MeshStandardMaterial | null>(null);
   const planterUplightMatsRef = useRef<Array<THREE.MeshStandardMaterial | null>>([]);
+  const receptionDeskAccentRef = useRef<THREE.MeshStandardMaterial | null>(null);
 
   const stageLensMatsRef = useRef<Array<THREE.MeshStandardMaterial | null>>([]);
   const stageBeamMeshesRef = useRef<Array<THREE.Mesh | null>>([]);
@@ -325,7 +308,7 @@ export function GrandPavilionHub() {
 
   const atmoRef = useRef(createAtmosphereState());
 
-  // Cached Procedural PBR Textures & Sculpted Furniture Geometries
+  // Cached Procedural PBR Textures & Sculpted Geometries
   const teak = useMemo(() => (typeof document !== "undefined" ? getTeakTextures() : null), []);
   const concrete = useMemo(() => (typeof document !== "undefined" ? getConcreteTextures() : null), []);
   const teakRich = useMemo(() => (typeof document !== "undefined" ? getNaturalTeakRichTextures() : null), []);
@@ -333,11 +316,16 @@ export function GrandPavilionHub() {
   const rattan = useMemo(() => (typeof document !== "undefined" ? getWovenRattanTextures() : null), []);
   const boucle = useMemo(() => (typeof document !== "undefined" ? getBoucleFabricTextures() : null), []);
   const ikat = useMemo(() => (typeof document !== "undefined" ? getIkatRugTextures() : null), []);
+  const thatch = useMemo(() => (typeof document !== "undefined" ? getThatchStrawTextures() : null), []);
   const signTex = useMemo(() => (typeof document !== "undefined" ? getPavilionSignTexture() : null), []);
   const pmsTex = useMemo(() => (typeof document !== "undefined" ? getReceptionPmsScreenTexture() : null), []);
   const furn = useMemo(() => getSculptedFurnitureGeos(), []);
 
-  // Custom GLSL Volumetric Stage Spotlight Materials (one per spotlight for per-beam color & seed)
+  // Build Elliptical Seashell Podiums & Parametric Asymmetric Shell Canopy System
+  const deckGeos = useMemo(() => buildEllipticalShellDeckGeos(), []);
+  const canopy = useMemo(() => buildSeashellCanopySystem(), []);
+
+  // Custom GLSL Volumetric Stage Spotlight Materials
   const volumetricBeamMats = useMemo(
     () =>
       STAGE_SPOTLIGHTS.map((s) =>
@@ -346,7 +334,30 @@ export function GrandPavilionHub() {
     []
   );
 
-  // Click interaction: select Paviliun Utama when clicking exterior
+  // Tapered organic straw tuft cone geometry for instanced eave feathering
+  const strawTuftGeo = useMemo(() => {
+    const g = new THREE.ConeGeometry(0.5, 1.0, 5, 1, false);
+    g.rotateX(Math.PI); // tip pointing downward/outward cleanly
+    return g;
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      deckGeos.marineFoundationGeo.dispose();
+      deckGeos.mainTeakDeckGeo.dispose();
+      deckGeos.darkBorderGeo.dispose();
+      deckGeos.travertineInlayGeo.dispose();
+      canopy.outerThatchGeo.dispose();
+      canopy.innerTimberVaultGeo.dispose();
+      canopy.thatchEaveFringeGeo.dispose();
+      canopy.cantileverRibsGeo.dispose();
+      canopy.coveLightTubesGeo.dispose();
+      strawTuftGeo.dispose();
+      volumetricBeamMats.forEach((m) => m.dispose());
+    };
+  }, [deckGeos, canopy, strawTuftGeo, volumetricBeamMats]);
+
+  // Pavilion exterior click focuses Paviliun Utama
   const onClick = useCallback((e: ThreeEvent<MouseEvent>) => {
     const store = useResortStore.getState();
     if (store.viewMode === "pov") return;
@@ -364,159 +375,98 @@ export function GrandPavilionHub() {
     if (typeof document !== "undefined") document.body.style.cursor = "auto";
   }, []);
 
-  // Sweeping Nusantara roof geometries
-  const { roofTopGeo, roofSoffitGeo } = useMemo(
-    () => ({
-      roofTopGeo: buildSweepingRoofGeometry(67.6, 45.6, 0.24),
-      roofSoffitGeo: buildSweepingRoofGeometry(66.8, 44.8, 0.0),
-    }),
-    []
-  );
+  // Interactive Reception Desk click: opens the 4-Service Receptionist Hub (works in Exterior & POV!)
+  const onReceptionClick = useCallback((e: ThreeEvent<MouseEvent>) => {
+    e.stopPropagation();
+    const store = useResortStore.getState();
+    if (store.selectedDestination !== "grand-pavilion") {
+      store.selectPavilion();
+    }
+    store.openReceptionHub("reservation");
+  }, []);
 
-  useEffect(() => {
-    return () => {
-      roofTopGeo.dispose();
-      roofSoffitGeo.dispose();
-      volumetricBeamMats.forEach((m) => m.dispose());
-    };
-  }, [roofTopGeo, roofSoffitGeo, volumetricBeamMats]);
+  const onReceptionOver = useCallback((e: ThreeEvent<PointerEvent>) => {
+    e.stopPropagation();
+    if (typeof document !== "undefined") document.body.style.cursor = "pointer";
+  }, []);
 
-  // Precompute ALL instanced matrices once on mount
+  // Precompute ALL instanced matrices inside the elliptical seashell plan
   const instances = useMemo(() => {
     const dummy = new THREE.Object3D();
 
-    // 1. Marine concrete pilings beneath the 64m x 42m platform anchored to seabed
+    // 1. Marine concrete pilings strictly inside the elliptical shell deck + perimeter ring
     const pilingMats: THREE.Matrix4[] = [];
-    for (let x = -30; x <= 30; x += 6) {
-      for (let z = -19.5; z <= 19.5; z += 6.5) {
-        const wx = HUB_WORLD_POS[0] + x;
-        const wz = HUB_WORLD_POS[2] + z;
-        const seabedY = sampleSeabedHeight(wx, wz) - 0.55;
-        const topY = DECK_Y - 0.14;
-        const h = Math.max(1.8, topY - seabedY);
-        dummy.position.set(x, seabedY + h * 0.5, z);
-        dummy.rotation.set(0, 0, 0);
-        dummy.scale.set(1, h, 1);
-        dummy.updateMatrix();
-        pilingMats.push(dummy.matrix.clone());
+    const addPiling = (x: number, z: number) => {
+      const wx = HUB_WORLD_POS[0] + x;
+      const wz = HUB_WORLD_POS[2] + z;
+      const seabedY = sampleSeabedHeight(wx, wz) - 0.6;
+      const topY = DECK_Y - 0.25;
+      const h = Math.max(1.8, topY - seabedY);
+      dummy.position.set(x, seabedY + h * 0.5, z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, h, 1);
+      dummy.updateMatrix();
+      pilingMats.push(dummy.matrix.clone());
+    };
+
+    for (let x = -28; x <= 28; x += 6.2) {
+      for (let z = -19; z <= 19; z += 6.2) {
+        if (isInsideShellDeck(x, z, 0.88)) {
+          addPiling(x, z);
+        }
       }
     }
-
-    // 2. Monumental open-air colonnade (positioned cleanly around perimeter, zero stage/arrival obstruction)
-    const plinthMats: THREE.Matrix4[] = [];
-    const columnMats: THREE.Matrix4[] = [];
-    const colCoords: Array<[number, number]> = [
-      [-29.2, -19.0],
-      [-14.4, -19.0],
-      [14.4, -19.0],
-      [29.2, -19.0],
-      [-29.2, -6.4],
-      [-29.2, 6.4],
-      [14.4, 10.6],
-      [29.2, 10.6],
-      [-29.2, 19.0],
-      [-14.4, 19.0],
-      [14.4, 19.0],
-      [29.2, 19.0],
-    ];
-    for (const [cx, cz] of colCoords) {
-      const roofH = sampleRoofY(cz, 22.8) - 0.04;
-      const plinthH = 0.56;
-      dummy.position.set(cx, DECK_Y + plinthH * 0.5, cz);
-      dummy.rotation.set(0, 0, 0);
-      dummy.scale.set(0.72, plinthH, 0.72);
-      dummy.updateMatrix();
-      plinthMats.push(dummy.matrix.clone());
-
-      const colH = Math.max(3.8, roofH - (DECK_Y + plinthH));
-      dummy.position.set(cx, DECK_Y + plinthH + colH * 0.5, cz);
-      dummy.scale.set(0.42, colH, 0.42);
-      dummy.updateMatrix();
-      columnMats.push(dummy.matrix.clone());
+    for (let i = 0; i < 24; i++) {
+      const theta = (i / 24) * Math.PI * 2;
+      const [px, pz] = sampleShellDeckPoint(theta, 0.94);
+      addPiling(px, pz);
     }
 
-    // 3. Exposed timber ceiling rafters, purlins & tie-beams
-    const rafterMats: THREE.Matrix4[] = [];
-    for (let rx = -31.2; rx <= 31.3; rx += 3.9) {
-      for (const side of [-1, 1]) {
-        const zA = side * 0.5;
-        const zB = side * 21.8;
-        const yA = sampleRoofY(zA, 22.8) - 0.16;
-        const yB = sampleRoofY(zB, 22.8) - 0.16;
-        const midZ = (zA + zB) * 0.5;
-        const midY = (yA + yB) * 0.5;
-        const dz = zB - zA;
-        const dy = yB - yA;
-        const len = Math.hypot(dz, dy);
-        const pitch = Math.atan2(dy, dz);
-
-        dummy.position.set(rx, midY, midZ);
-        dummy.rotation.set(-pitch, 0, 0);
-        dummy.scale.set(0.18, 0.24, len);
-        dummy.updateMatrix();
-        rafterMats.push(dummy.matrix.clone());
-      }
-      dummy.position.set(rx, ROOF_EAVE_Y + 0.25, 0);
-      dummy.rotation.set(0, 0, 0);
-      dummy.scale.set(0.16, 0.22, 38.4);
-      dummy.updateMatrix();
-      rafterMats.push(dummy.matrix.clone());
-    }
-    for (const pz of [-19.0, -11.5, -4.5, 4.5, 11.5, 19.0]) {
-      const py = sampleRoofY(pz, 22.8) - 0.22;
-      dummy.position.set(0, py, pz);
-      dummy.rotation.set(0, 0, 0);
-      dummy.scale.set(64.8, 0.22, 0.18);
-      dummy.updateMatrix();
-      rafterMats.push(dummy.matrix.clone());
-    }
-
-    // 4. Perimeter low minimalist teak/concrete planter boxes
+    // 2. Curved perimeter planter pods hugging the elliptical edge
     const planterMats: THREE.Matrix4[] = [];
-    const planterCoords: Array<[number, number, number, number]> = [
-      [-30.4, 19.6, 2.2, 2.2],
-      [30.4, 19.6, 2.2, 2.2],
-      [-30.4, -19.4, 2.2, 2.2],
-      [30.4, -19.4, 2.2, 2.2],
-      [-30.5, 0.5, 1.6, 3.2],
-      [30.5, 10.5, 1.6, 3.2],
-      [-10.5, -19.8, 3.4, 1.3],
-      [10.5, -19.8, 3.4, 1.3],
-      [-10.5, 19.8, 3.4, 1.3],
-      [10.5, 19.8, 3.4, 1.3],
-    ];
-    for (const [px, pz, pw, pd] of planterCoords) {
-      dummy.position.set(px, DECK_Y + 0.28, pz);
-      dummy.rotation.set(0, 0, 0);
-      dummy.scale.set(pw, 0.56, pd);
+    for (const p of PALM_THETAS) {
+      const [px, pz] = sampleShellDeckPoint(p.theta, 0.945);
+      dummy.position.set(px, DECK_Y + 0.26, pz);
+      dummy.rotation.set(0, -p.theta + Math.PI * 0.5, 0);
+      dummy.scale.set(2.35, 0.52, 1.55);
+      dummy.updateMatrix();
+      planterMats.push(dummy.matrix.clone());
+    }
+    for (const ax of [-5.8, 5.8]) {
+      dummy.position.set(ax, DECK_Y + 0.26, -21.2);
+      dummy.rotation.set(0, ax < 0 ? 0.18 : -0.18, 0);
+      dummy.scale.set(2.6, 0.52, 1.25);
       dummy.updateMatrix();
       planterMats.push(dummy.matrix.clone());
     }
 
-    // 5. Architectural vertical timber slats (Reception low feature screen + Relocated East-Wing Stage open ocean backdrop)
+    // 3. Architectural vertical timber slats (Curved Reception Feature Screen + East-Wing Stage Open Backdrop)
     const slatMats: THREE.Matrix4[] = [];
-    // Reception freestanding low screen (z = 16.8, x: -4.2 -> +4.2, height 2.35m)
-    for (let i = 0; i < 34; i++) {
-      const sx = -4.2 + (i / 33) * 8.4;
-      dummy.position.set(sx, DECK_Y + 1.18, 16.8);
-      dummy.rotation.set(0, 0, 0);
+    // Curved freestanding reception feature arc echoing the shell ellipse
+    for (let i = 0; i < 36; i++) {
+      const frac = i / 35 - 0.5; // -0.5 -> +0.5
+      const sx = frac * 8.6;
+      const curveZ = 16.55 - frac * frac * 2.1;
+      const yaw = Math.atan2(-frac * 4.2, 8.6);
+      dummy.position.set(sx, DECK_Y + 1.18, curveZ);
+      dummy.rotation.set(0, yaw, 0);
       dummy.scale.set(0.08, 2.36, 0.14);
       dummy.updateMatrix();
       slatMats.push(dummy.matrix.clone());
     }
-    // Relocated East-Wing Stage open acoustic backdrop (x = +26.9, z: -8.8 -> +2.8, generous gaps so ocean shines through)
-    for (let i = 0; i < 28; i++) {
-      const sz = -8.8 + (i / 27) * 11.6;
-      const norm = (sz + 3.0) / 5.8;
-      const h = 2.85 + Math.cos(norm * Math.PI * 0.5) * 0.45;
-      dummy.position.set(26.9, DECK_Y + 0.65 + h * 0.5, sz);
+    // East-Wing Stage open acoustic backdrop (x = +24.3, z: -7.1 -> +3.9, generous gaps for ocean backdrop!)
+    for (let i = 0; i < 26; i++) {
+      const sz = -7.1 + (i / 25) * 11.0;
+      const norm = (sz + 1.6) / 5.5;
+      const h = 2.75 + Math.cos(norm * Math.PI * 0.5) * 0.45;
+      dummy.position.set(24.3, DECK_Y + 0.65 + h * 0.5, sz);
       dummy.rotation.set(0, Math.PI * 0.5, 0);
       dummy.scale.set(0.085, h, 0.13);
       dummy.updateMatrix();
       slatMats.push(dummy.matrix.clone());
     }
 
-    // 6. Zone C — Grand Restaurant Dining Grid (20 sculpted dining sets, 96 ergonomic chairs, clear central promenade!)
+    // 4. Zone C — Grand Restaurant Dining Grid neatly bounded inside the elliptical core (clear of piers & arrival axis)
     const tableTop4Mats: THREE.Matrix4[] = [];
     const tableTop6Mats: THREE.Matrix4[] = [];
     const tablePedestalMats: THREE.Matrix4[] = [];
@@ -530,9 +480,9 @@ export function GrandPavilionHub() {
     const wineGlassMats: THREE.Matrix4[] = [];
 
     const cushionPalette = [
-      new THREE.Color("#dfd7c8"), // coastal oatmeal
-      new THREE.Color("#e6dfd2"), // warm ivory linen
-      new THREE.Color("#b0684d"), // warm coastal terracotta accent
+      new THREE.Color("#dfd7c8"),
+      new THREE.Color("#e6dfd2"),
+      new THREE.Color("#b0684d"),
     ];
 
     const addSculptedDiningChair = (
@@ -556,7 +506,6 @@ export function GrandPavilionHub() {
 
     let chairCounter = 0;
     const addDiningSet = (tx: number, tz: number, seats: 4 | 6) => {
-      // Beveled tabletop (at y = 0.76m above deck)
       dummy.position.set(tx, DECK_Y + 0.76, tz);
       dummy.rotation.set(0, 0, 0);
       dummy.scale.set(1, 1, 1);
@@ -567,7 +516,6 @@ export function GrandPavilionHub() {
         tableTop4Mats.push(dummy.matrix.clone());
       }
 
-      // Sculpted architectural turned pedestal(s)
       const pedOffsets = seats === 6 ? [-0.62, 0.62] : [0];
       for (const px of pedOffsets) {
         dummy.position.set(tx + px, DECK_Y, tz);
@@ -577,7 +525,6 @@ export function GrandPavilionHub() {
         tablePedestalMats.push(dummy.matrix.clone());
       }
 
-      // Cordless brass table lantern at center
       dummy.position.set(tx, DECK_Y + 0.84, tz);
       dummy.scale.set(0.09, 0.1, 0.09);
       dummy.updateMatrix();
@@ -588,7 +535,6 @@ export function GrandPavilionHub() {
       dummy.updateMatrix();
       lanternGlobeMats.push(dummy.matrix.clone());
 
-      // Ergonomic sculpted chairs + plates + stemmed crystal wine glasses
       if (seats === 4) {
         const offsets: Array<[number, number, number, number, number, number, number]> = [
           [0, -0.94, 0, 0, -0.45, 0.16, -0.34],
@@ -629,28 +575,32 @@ export function GrandPavilionHub() {
       }
     };
 
-    // 4 neat symmetrical rows × 5 columns centered around wide North-South arrival axis (X = 0)
-    // Leaves East Wing (X: +20..+28) wide open for the relocated Live Music Stage & audience floor!
-    const rowsZ = [-9.2, -3.4, 2.4, 8.2];
+    const rowsZ = [-8.4, -3.1, 2.2, 7.2];
     const colsX: Array<{ x: number; seats: 4 | 6 }> = [
-      { x: -9.4, seats: 4 },
-      { x: -4.2, seats: 6 },
-      { x: 4.2, seats: 6 },
-      { x: 9.8, seats: 4 },
-      { x: 14.8, seats: 4 },
+      { x: -8.6, seats: 4 },
+      { x: -3.8, seats: 6 },
+      { x: 3.8, seats: 6 },
+      { x: 8.8, seats: 4 },
+      { x: 13.4, seats: 4 },
     ];
     for (const rz of rowsZ) {
       for (const col of colsX) {
+        if (!isInsideShellDeck(col.x, rz, 0.78)) continue;
+        // Skip if close to any inner core structural pier
+        const nearPier = canopy.corePiers.some(
+          (p) => Math.hypot(p.x - col.x, p.z - rz) < 3.0
+        );
+        if (nearPier) continue;
         addDiningSet(col.x, rz, col.seats);
       }
     }
 
-    // 7. Zone B — 12 Sculpted Bar Stools + 36 Backlit Bottles
+    // 5. Zone B — 12 Sculpted Bar Stools + 36 Backlit Bottles (cleanly inside West elliptical arc)
     const barStoolLegMats: THREE.Matrix4[] = [];
     const barStoolSeatMats: THREE.Matrix4[] = [];
     for (let i = 0; i < 8; i++) {
-      const sz = -2.4 + i * 1.26;
-      dummy.position.set(-14.75, DECK_Y, sz);
+      const sz = -2.2 + i * 1.18;
+      dummy.position.set(-14.1, DECK_Y, sz);
       dummy.rotation.set(0, 0, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
@@ -658,8 +608,8 @@ export function GrandPavilionHub() {
       barStoolSeatMats.push(dummy.matrix.clone());
     }
     for (let i = 0; i < 4; i++) {
-      const sx = -16.4 - i * 1.28;
-      dummy.position.set(sx, DECK_Y, 9.05);
+      const sx = -15.8 - i * 1.24;
+      dummy.position.set(sx, DECK_Y, 8.65);
       dummy.rotation.set(0, 0, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
@@ -677,10 +627,10 @@ export function GrandPavilionHub() {
     ];
     for (let tier = 0; tier < 3; tier++) {
       for (let b = 0; b < 12; b++) {
-        const bz = -1.6 + b * 0.56;
+        const bz = -1.6 + b * 0.54;
         const by = DECK_Y + 1.22 + tier * 0.54;
         const bh = 0.24 + ((b + tier) % 3) * 0.05;
-        dummy.position.set(-21.2, by + bh * 0.5, bz);
+        dummy.position.set(-20.4, by + bh * 0.5, bz);
         dummy.rotation.set(0, 0, 0);
         dummy.scale.set(0.08, bh, 0.08);
         dummy.updateMatrix();
@@ -689,13 +639,13 @@ export function GrandPavilionHub() {
       }
     }
 
-    // 8. Zone D — Matte-Black Overhead Stage Box-Truss Rig (in stage-local space so group rotation places it cleanly in East Wing!)
+    // 6. Zone D — Matte-Black Overhead Stage Box-Truss Rig (stage-local space)
     const trussMats: THREE.Matrix4[] = [];
     const stageTopLocalY = 0.65;
-    const trussTopLocalY = 4.35;
+    const trussTopLocalY = 4.32;
     const towerH = trussTopLocalY - stageTopLocalY;
-    for (const sx of [-6.0, 6.0]) {
-      for (const sz of [2.5, -2.5]) {
+    for (const sx of [-5.5, 5.5]) {
+      for (const sz of [2.3, -2.3]) {
         for (const ox of [-0.14, 0.14]) {
           dummy.position.set(sx + ox, stageTopLocalY + towerH * 0.5, sz);
           dummy.rotation.set(0, 0, 0);
@@ -705,16 +655,16 @@ export function GrandPavilionHub() {
         }
       }
     }
-    for (const sz of [2.5, -2.5]) {
+    for (const sz of [2.3, -2.3]) {
       for (const oy of [-0.16, 0.16]) {
         dummy.position.set(0, trussTopLocalY + oy, sz);
         dummy.rotation.set(0, 0, 0);
-        dummy.scale.set(12.4, 0.06, 0.06);
+        dummy.scale.set(11.4, 0.06, 0.06);
         dummy.updateMatrix();
         trussMats.push(dummy.matrix.clone());
       }
       for (let i = 0; i < 16; i++) {
-        const lx = -5.6 + (i / 15) * 11.2;
+        const lx = -5.1 + (i / 15) * 10.2;
         dummy.position.set(lx, trussTopLocalY, sz);
         dummy.rotation.set(0, 0, i % 2 === 0 ? 0.65 : -0.65);
         dummy.scale.set(0.035, 0.42, 0.035);
@@ -722,29 +672,27 @@ export function GrandPavilionHub() {
         trussMats.push(dummy.matrix.clone());
       }
     }
-    for (const sx of [-6.0, 6.0]) {
+    for (const sx of [-5.5, 5.5]) {
       dummy.position.set(sx, trussTopLocalY, 0);
       dummy.rotation.set(0, 0, 0);
-      dummy.scale.set(0.06, 0.06, 5.2);
+      dummy.scale.set(0.06, 0.06, 4.8);
       dummy.updateMatrix();
       trussMats.push(dummy.matrix.clone());
     }
 
-    // Perimeter waterfront bollards
+    // 7. Elliptical waterfront deck bollards following the shell perimeter arc
     const bollardPos: Array<[number, number, number]> = [];
-    for (let bx = -27; bx <= 27; bx += 9) {
-      bollardPos.push([bx, DECK_Y, 20.5]);
-      if (Math.abs(bx) > 3) bollardPos.push([bx, DECK_Y, -20.5]);
-    }
-    for (let bz = -14; bz <= 14; bz += 7) {
-      bollardPos.push([-31.4, DECK_Y, bz], [31.4, DECK_Y, bz]);
+    const bollardCount = 26;
+    for (let i = 0; i < bollardCount; i++) {
+      const theta = (i / bollardCount) * Math.PI * 2;
+      const [bx, bz] = sampleShellDeckPoint(theta, 0.968);
+      // Leave wide unobstructed arrival threshold at North jetty junction
+      if (bz < -20.0 && Math.abs(bx) < 3.4) continue;
+      bollardPos.push([bx, DECK_Y, bz]);
     }
 
     return {
       pilingMats,
-      plinthMats,
-      columnMats,
-      rafterMats,
       planterMats,
       slatMats,
       tableTop4Mats,
@@ -765,7 +713,7 @@ export function GrandPavilionHub() {
       trussMats,
       bollardPos,
     };
-  }, []);
+  }, [canopy.corePiers]);
 
   useEffect(() => {
     const upload = (
@@ -784,9 +732,7 @@ export function GrandPavilionHub() {
     };
 
     upload(pilingsRef, instances.pilingMats);
-    upload(plinthsRef, instances.plinthMats);
-    upload(columnsRef, instances.columnMats);
-    upload(raftersRef, instances.rafterMats);
+    upload(strawTuftsRef, canopy.strawTuftMatrices);
     upload(plantersRef, instances.planterMats);
     upload(slatsRef, instances.slatMats);
     upload(tableTop4Ref, instances.tableTop4Mats);
@@ -803,20 +749,36 @@ export function GrandPavilionHub() {
     upload(barStoolSeatsRef, instances.barStoolSeatMats);
     upload(bottlesRef, instances.bottleMats, instances.bottleColors);
     upload(trussRef, instances.trussMats);
-  }, [instances]);
+  }, [instances, canopy.strawTuftMatrices]);
 
-  // Transient 60 FPS Dusk/Night lighting, bar/table lanterns & silky GLSL volumetric stage spotlights
+  // Curved Reception Counter arc segments (9 smoothly curving fluted-teak & travertine sections)
+  const receptionArcSegments = useMemo(() => {
+    const segs: Array<{ x: number; z: number; yaw: number }> = [];
+    const count = 9;
+    for (let i = 0; i < count; i++) {
+      const frac = i / (count - 1) - 0.5; // -0.5 -> +0.5
+      const x = frac * 8.1;
+      const z = 13.95 - frac * frac * 2.05;
+      const yaw = Math.atan2(-frac * 4.1, 8.1);
+      segs.push({ x, z, yaw });
+    }
+    return segs;
+  }, []);
+
+  // Transient 60 FPS Dusk/Night lighting, cantilevered shell uplighting & silky GLSL volumetric stage spotlights
   useFrame((state) => {
     const { timeProgress } = useResortStore.getState();
     const atmo = sampleAtmosphere(timeProgress, atmoRef.current);
     const t = state.clock.elapsedTime;
 
     const warmth = atmo.interiorWarmth;
-    const stageActive = atmo.firepitActive; // 0.0 at Noon, alive & pulsing during Dusk & Night
+    const stageActive = atmo.firepitActive;
 
-    if (coveMatRef.current) coveMatRef.current.emissiveIntensity = warmth * 2.8;
+    if (coveMatRef.current) coveMatRef.current.emissiveIntensity = warmth * 3.1;
     if (signBacklightMatRef.current)
       signBacklightMatRef.current.emissiveIntensity = 0.25 + warmth * 2.6;
+    if (receptionDeskAccentRef.current)
+      receptionDeskAccentRef.current.emissiveIntensity = 0.2 + warmth * 2.4;
     if (lanternGlobeMatRef.current)
       lanternGlobeMatRef.current.emissiveIntensity = warmth * 3.4;
     for (const um of planterUplightMatsRef.current) {
@@ -831,16 +793,15 @@ export function GrandPavilionHub() {
     }
 
     if (hubWarmLight1Ref.current)
-      hubWarmLight1Ref.current.intensity = warmth * 32.0;
+      hubWarmLight1Ref.current.intensity = warmth * 36.0;
     if (hubWarmLight2Ref.current)
-      hubWarmLight2Ref.current.intensity = warmth * 28.0;
+      hubWarmLight2Ref.current.intensity = warmth * 32.0;
     if (barLightRef.current) barLightRef.current.intensity = warmth * 26.0;
     if (stageLightLeftRef.current)
       stageLightLeftRef.current.intensity = stageActive * 24.0;
     if (stageLightRightRef.current)
       stageLightRightRef.current.intensity = stageActive * 24.0;
 
-    // Smooth GLSL Volumetric Spotlight Beams (Fresnel edge fade + dust shimmer + slow moving-head sweep)
     for (let i = 0; i < STAGE_SPOTLIGHTS.length; i++) {
       const spec = STAGE_SPOTLIGHTS[i];
       const pulse = 0.84 + 0.16 * Math.sin(t * 1.9 + spec.phase);
@@ -875,39 +836,77 @@ export function GrandPavilionHub() {
       onPointerOver={onPointerOver}
       onPointerOut={onPointerOut}
     >
-      {/* ==================== MONUMENTAL PLATFORM & OPEN-AIR CANOPY ==================== */}
-      <mesh position={[0, DECK_Y - 0.14, 0]} castShadow receiveShadow renderOrder={2}>
-        <boxGeometry args={[HUB_W, 0.28, HUB_D]} />
+      {/* ==================== 1. ELLIPTICAL SEASHELL FLOATING PODIUM ==================== */}
+      {/* Lower submerged marine basalt foundation ring */}
+      <mesh
+        geometry={deckGeos.marineFoundationGeo}
+        receiveShadow
+        renderOrder={2}
+      >
+        <meshStandardMaterial
+          map={concrete?.map ?? null}
+          color="#322820"
+          roughness={0.9}
+        />
+      </mesh>
+
+      {/* Main sweeping elliptical varnished teak deck */}
+      <mesh
+        geometry={deckGeos.mainTeakDeckGeo}
+        castShadow
+        receiveShadow
+        renderOrder={2}
+      >
         <meshStandardMaterial
           map={teak?.map ?? null}
           roughnessMap={teak?.roughnessMap ?? null}
           bumpMap={teak?.bumpMap ?? null}
           bumpScale={0.018}
           color="#d9be9c"
-          roughness={0.82}
+          roughness={0.8}
           metalness={0.02}
         />
       </mesh>
 
-      <mesh position={[0, DECK_Y - 0.3, 0]} receiveShadow renderOrder={2}>
-        <boxGeometry args={[HUB_W + 0.16, 0.14, HUB_D + 0.16]} />
-        <meshStandardMaterial color="#35261b" roughness={0.88} />
+      {/* Concentric recessed dark teak architectural accent border */}
+      <mesh geometry={deckGeos.darkBorderGeo} receiveShadow renderOrder={2}>
+        <meshStandardMaterial
+          map={teakRich?.map ?? null}
+          color="#5c3a1f"
+          roughness={0.58}
+        />
       </mesh>
 
-      <mesh position={[0, DECK_Y + 0.01, 0]} receiveShadow renderOrder={2}>
-        <boxGeometry args={[58, 0.04, 36]} />
+      {/* Concentric honed travertine stone promenade & dining floor */}
+      <mesh
+        geometry={deckGeos.travertineInlayGeo}
+        receiveShadow
+        renderOrder={2}
+      >
         <meshPhysicalMaterial
           map={travertine?.map ?? null}
           roughnessMap={travertine?.roughnessMap ?? null}
           bumpMap={travertine?.bumpMap ?? null}
           bumpScale={0.016}
           color="#ebe3d5"
-          roughness={0.42}
-          clearcoat={0.12}
+          roughness={0.4}
+          clearcoat={0.14}
         />
       </mesh>
 
-      {/* Marine Concrete Pilings */}
+      {/* Broad North Arrival Threshold Step seamlessly linking JettyDock (y=1.15) into Elliptical Deck (y=0.85) */}
+      <group name="NorthJettyArrivalStep" position={[0, DECK_Y, -22.65]}>
+        <mesh position={[0, 0.14, -0.35]} castShadow receiveShadow renderOrder={2}>
+          <boxGeometry args={[4.6, 0.28, 1.35]} />
+          <meshStandardMaterial map={teak?.map ?? null} color="#d6b995" roughness={0.78} />
+        </mesh>
+        <mesh position={[0, 0.07, 0.55]} castShadow receiveShadow renderOrder={2}>
+          <boxGeometry args={[5.2, 0.14, 0.72]} />
+          <meshStandardMaterial map={teak?.map ?? null} color="#d6b995" roughness={0.78} />
+        </mesh>
+      </group>
+
+      {/* Marine Concrete Pilings strictly anchored inside elliptical footprint */}
       <instancedMesh
         ref={pilingsRef}
         args={[undefined, undefined, instances.pilingMats.length]}
@@ -915,90 +914,111 @@ export function GrandPavilionHub() {
         receiveShadow
         renderOrder={2}
       >
-        <cylinderGeometry args={[0.2, 0.23, 1, 10]} />
+        <cylinderGeometry args={[0.21, 0.25, 1, 10]} />
         <meshStandardMaterial map={concrete?.map ?? null} color="#8c8378" roughness={0.9} />
       </instancedMesh>
 
-      {/* Open-Air Colonnade */}
-      <instancedMesh
-        ref={plinthsRef}
-        args={[undefined, undefined, instances.plinthMats.length]}
-        castShadow
-        receiveShadow
-        renderOrder={2}
-      >
-        <boxGeometry args={[1, 1, 1]} />
-        <meshStandardMaterial
-          map={concrete?.map ?? null}
-          bumpMap={concrete?.bumpMap ?? null}
-          bumpScale={0.02}
-          color="#dcd5c9"
-          roughness={0.86}
-        />
-      </instancedMesh>
-      <instancedMesh
-        ref={columnsRef}
-        args={[undefined, undefined, instances.columnMats.length]}
-        castShadow
-        receiveShadow
-        renderOrder={2}
-      >
-        <boxGeometry args={[1, 1, 1]} />
-        <meshStandardMaterial
-          map={teakRich?.map ?? null}
-          roughnessMap={teakRich?.roughnessMap ?? null}
-          bumpMap={teakRich?.bumpMap ?? null}
-          bumpScale={0.022}
-          roughness={0.48}
-        />
-      </instancedMesh>
-
-      {/* Sweeping Multi-Bay Nusantara-Modern Timber Roof Canopy (ZERO perimeter walls!) */}
-      <mesh geometry={roofTopGeo} castShadow receiveShadow frustumCulled={false} renderOrder={2}>
-        <meshStandardMaterial
-          map={teak?.map ?? null}
-          bumpMap={teak?.bumpMap ?? null}
-          bumpScale={0.03}
-          color="#3a312b"
-          roughness={0.82}
-          metalness={0.08}
-          side={THREE.DoubleSide}
-        />
-      </mesh>
-      <mesh geometry={roofSoffitGeo} receiveShadow frustumCulled={false} renderOrder={2}>
-        <meshStandardMaterial
-          map={teakRich?.map ?? null}
-          roughnessMap={teakRich?.roughnessMap ?? null}
-          color="#b58355"
-          roughness={0.62}
-          side={THREE.DoubleSide}
-        />
-      </mesh>
-
-      {/* Raised Clerestory Ridge Monitor Cap */}
-      <mesh position={[0, ROOF_RIDGE_Y + 0.72, 0]} castShadow frustumCulled={false} renderOrder={2}>
-        <boxGeometry args={[52, 0.24, 5.4]} />
-        <meshStandardMaterial color="#322a24" roughness={0.8} metalness={0.1} />
-      </mesh>
-      <mesh position={[0, ROOF_RIDGE_Y + 0.56, 0]} frustumCulled={false} renderOrder={2}>
-        <boxGeometry args={[50, 0.08, 4.8]} />
-        <meshStandardMaterial map={teakRich?.map ?? null} color="#a9784c" roughness={0.62} />
-      </mesh>
-
-      {/* Exposed Timber Ceiling Rafters & Indirect Cove Lighting */}
-      <instancedMesh
-        ref={raftersRef}
-        args={[undefined, undefined, instances.rafterMats.length]}
+      {/* ==================== 2. SCULPTURAL ASYMMETRIC SEASHELL CANOPY ROOF & THATCH FRINGE ==================== */}
+      {/* Outer Alang-Alang / Natural Straw Cladding across all 3 overlapping fluted seashell vaults */}
+      <mesh
+        geometry={canopy.outerThatchGeo}
         castShadow
         receiveShadow
         frustumCulled={false}
         renderOrder={2}
       >
-        <boxGeometry args={[1, 1, 1]} />
-        <meshStandardMaterial map={teakRich?.map ?? null} color="#6f4626" roughness={0.56} />
+        <meshStandardMaterial
+          map={thatch?.map ?? null}
+          roughnessMap={thatch?.roughnessMap ?? null}
+          bumpMap={thatch?.bumpMap ?? null}
+          bumpScale={0.048}
+          color="#d2b684"
+          roughness={0.94}
+          metalness={0.0}
+          side={THREE.DoubleSide}
+        />
+      </mesh>
+
+      {/* Smooth Warm Laminated Timber Interior Seashell Vault Soffit (visible looking up in POV!) */}
+      <mesh
+        geometry={canopy.innerTimberVaultGeo}
+        receiveShadow
+        frustumCulled={false}
+        renderOrder={2}
+      >
+        <meshStandardMaterial
+          map={teakRich?.map ?? null}
+          roughnessMap={teakRich?.roughnessMap ?? null}
+          bumpMap={teakRich?.bumpMap ?? null}
+          bumpScale={0.022}
+          color="#b88454"
+          roughness={0.58}
+          side={THREE.DoubleSide}
+        />
+      </mesh>
+
+      {/* Layered Feathered Straw / Jerami Fringe Skirt tracing 100% of every sweeping shell canopy eave */}
+      <mesh
+        geometry={canopy.thatchEaveFringeGeo}
+        castShadow
+        receiveShadow
+        frustumCulled={false}
+        renderOrder={2}
+      >
+        <meshStandardMaterial
+          map={thatch?.map ?? null}
+          roughnessMap={thatch?.roughnessMap ?? null}
+          bumpMap={thatch?.bumpMap ?? null}
+          bumpScale={0.052}
+          color="#c8aa76"
+          roughness={0.96}
+          metalness={0.0}
+          side={THREE.DoubleSide}
+        />
+      </mesh>
+
+      {/* 360 Instanced Delicate Straw-Tuft Edge Clusters creating authentic feathered silhouette against sky */}
+      <instancedMesh
+        ref={strawTuftsRef}
+        args={[strawTuftGeo, undefined, canopy.strawTuftMatrices.length]}
+        castShadow
+        frustumCulled={false}
+        renderOrder={2}
+      >
+        <meshStandardMaterial
+          map={thatch?.map ?? null}
+          color="#c4a46d"
+          roughness={0.96}
+          metalness={0.0}
+        />
       </instancedMesh>
-      <mesh position={[0, ROOF_RIDGE_Y - 0.14, 0]} frustumCulled={false} renderOrder={2}>
-        <boxGeometry args={[56, 0.06, 0.22]} />
+
+      {/* ==================== 3. BOLD STRUCTURAL CANTILEVER RIBS, CORE PIERS & STEEL V-STRUTS ==================== */}
+      {/* 18 Sweeping Tapered Glulam-Teak Cantilever Ribs & Concentric Structural Ring Ties */}
+      <mesh
+        geometry={canopy.cantileverRibsGeo}
+        castShadow
+        receiveShadow
+        frustumCulled={false}
+        renderOrder={2}
+      >
+        <meshPhysicalMaterial
+          map={teakRich?.map ?? null}
+          roughnessMap={teakRich?.roughnessMap ?? null}
+          bumpMap={teakRich?.bumpMap ?? null}
+          bumpScale={0.024}
+          color="#6d4322"
+          roughness={0.48}
+          clearcoat={0.12}
+        />
+      </mesh>
+
+      {/* Warm Indirect Architectural Uplighting Cove Strips along Cantilever Ribs & Eave Arcs */}
+      <mesh
+        geometry={canopy.coveLightTubesGeo}
+        frustumCulled={false}
+        renderOrder={2}
+      >
         <meshStandardMaterial
           ref={coveMatRef}
           color="#fff4de"
@@ -1008,7 +1028,94 @@ export function GrandPavilionHub() {
         />
       </mesh>
 
-      {/* Perimeter Planters, Corner Palms, Bushes & Bollards */}
+      {/* 6 Heavy Anchored Inner-Core Structural Piers (Tapered Concrete Base + V-Twin Glulam Arms + Steel Pin Collars) */}
+      <group name="CoreCantileverPiers">
+        {canopy.corePiers.map((pier, idx) => {
+          const pierH = pier.topY - DECK_Y;
+          const armH = pierH - 1.35;
+          const midY = DECK_Y + 1.35 + armH * 0.5;
+          return (
+            <group key={idx} position={[pier.x, 0, pier.z]}>
+              {/* Heavy Tapered Board-Formed Concrete Structural Anchor Pedestal */}
+              <mesh position={[0, DECK_Y + 0.72, 0]} castShadow receiveShadow renderOrder={2}>
+                <cylinderGeometry args={[0.56, 0.78, 1.44, 12]} />
+                <meshStandardMaterial
+                  map={concrete?.map ?? null}
+                  bumpMap={concrete?.bumpMap ?? null}
+                  bumpScale={0.025}
+                  color="#dbd3c6"
+                  roughness={0.86}
+                />
+              </mesh>
+              {/* Brushed Dark-Steel Base Pin-Joint Collar */}
+              <mesh position={[0, DECK_Y + 1.48, 0]} castShadow renderOrder={2}>
+                <cylinderGeometry args={[0.62, 0.62, 0.24, 12]} />
+                <meshStandardMaterial color="#1f2329" roughness={0.36} metalness={0.84} />
+              </mesh>
+              {/* Sculpted V-Twin Laminated Glulam-Teak Structural Columns spreading toward shell vault */}
+              {[-1, 1].map((side) => {
+                const topX = pier.armDirX * 0.9 + side * pier.armSpread * 0.48;
+                const topZ = pier.armDirZ * 0.9 - side * pier.armSpread * 0.22;
+                const tiltZ = -Math.atan2(topX, armH);
+                const tiltX = Math.atan2(topZ, armH);
+                const len = Math.hypot(topX, armH, topZ);
+                return (
+                  <mesh
+                    key={side}
+                    position={[topX * 0.5, midY, topZ * 0.5]}
+                    rotation={[tiltX, 0, tiltZ]}
+                    castShadow
+                    receiveShadow
+                    renderOrder={2}
+                  >
+                    <cylinderGeometry args={[0.24, 0.32, len, 10]} />
+                    <meshPhysicalMaterial
+                      map={teakRich?.map ?? null}
+                      bumpMap={teakRich?.bumpMap ?? null}
+                      bumpScale={0.022}
+                      color="#6f4626"
+                      roughness={0.48}
+                      clearcoat={0.12}
+                    />
+                  </mesh>
+                );
+              })}
+              {/* Upper Brushed Dark-Steel Tension Collar Ring */}
+              <mesh position={[pier.armDirX * 0.45, DECK_Y + 3.4, pier.armDirZ * 0.45]} castShadow renderOrder={2}>
+                <cylinderGeometry args={[0.52, 0.52, 0.22, 12]} />
+                <meshStandardMaterial color="#1f2329" roughness={0.34} metalness={0.85} />
+              </mesh>
+            </group>
+          );
+        })}
+
+        {/* Angled Brushed Dark-Steel Cantilever V-Strut Braces launching from Core Piers to Long-Span Ribs */}
+        {canopy.vStruts.map((strut, idx) => {
+          const fromV = new THREE.Vector3(...strut.from);
+          const toV = new THREE.Vector3(...strut.to);
+          const mid = fromV.clone().add(toV).multiplyScalar(0.5);
+          const dir = toV.clone().sub(fromV);
+          const len = dir.length();
+          const quat = new THREE.Quaternion().setFromUnitVectors(
+            new THREE.Vector3(0, 1, 0),
+            dir.clone().normalize()
+          );
+          return (
+            <mesh
+              key={idx}
+              position={[mid.x, mid.y, mid.z]}
+              quaternion={quat}
+              castShadow
+              renderOrder={2}
+            >
+              <cylinderGeometry args={[0.095, 0.135, len, 8]} />
+              <meshStandardMaterial color="#1e2228" roughness={0.34} metalness={0.84} />
+            </mesh>
+          );
+        })}
+      </group>
+
+      {/* Perimeter Curved Planters, Palms, Bushes & Elliptical Waterfront Bollards */}
       <instancedMesh
         ref={plantersRef}
         args={[undefined, undefined, instances.planterMats.length]}
@@ -1023,7 +1130,7 @@ export function GrandPavilionHub() {
       <TropicalBushCluster clusters={HUB_BUSHES} />
       <BollardLightGroup positions={instances.bollardPos} />
 
-      {/* Vertical Timber Slats (Reception Screen + East-Wing Stage Open Backdrop) */}
+      {/* Vertical Timber Slats (Curved Reception Feature Arc + East-Wing Stage Open Backdrop) */}
       <instancedMesh
         ref={slatsRef}
         args={[undefined, undefined, instances.slatMats.length]}
@@ -1035,43 +1142,68 @@ export function GrandPavilionHub() {
         <meshStandardMaterial map={teakRich?.map ?? null} color="#7f512d" roughness={0.5} />
       </instancedMesh>
 
-      {/* ==================== ZONE A: 5-STAR OFFICIAL & RECEPTIONIST LOBBY (Z: +12 -> +19) ==================== */}
+      {/* ==================== ZONE A: CURVED SCULPTED RECEPTIONIST LOBBY (CLICKABLE 4-SERVICE HUB!) ==================== */}
       <group name="ZoneA_ReceptionLobby">
-        {/* Grand 8.4m Sculpted Travertine & Fluted-Teak Reception Counter */}
-        <group position={[0, DECK_Y, 14.4]}>
-          <mesh position={[0, 0.54, 0]} castShadow receiveShadow renderOrder={2}>
-            <boxGeometry args={[8.4, 1.06, 1.15]} />
-            <meshStandardMaterial
-              map={teakRich?.map ?? null}
-              bumpMap={teakRich?.bumpMap ?? null}
-              bumpScale={0.024}
-              roughness={0.46}
-            />
-          </mesh>
-          <mesh position={[0, 1.11, 0]} castShadow receiveShadow renderOrder={2}>
-            <boxGeometry args={[8.65, 0.1, 1.32]} />
-            <meshPhysicalMaterial
-              map={travertine?.map ?? null}
-              bumpMap={travertine?.bumpMap ?? null}
-              bumpScale={0.018}
-              roughness={0.32}
-              clearcoat={0.18}
-            />
-          </mesh>
-
-          {/* Dual Sleek Reception PMS Workstations (Beveled Monitors + Glowing PMS Dashboard + Organized Desk Props) */}
-          {[-2.15, 1.75].map((mx, wIdx) => (
+        {/* Interactive Curved Sculpted Travertine & Fluted-Teak Reception Counter */}
+        <group
+          name="InteractiveReceptionCounter"
+          onClick={onReceptionClick}
+          onPointerOver={onReceptionOver}
+          onPointerOut={onPointerOut}
+        >
+          {receptionArcSegments.map((seg, sIdx) => (
             <group
-              key={mx}
-              position={[mx, 1.16, 0.04]}
-              rotation={[0, wIdx === 0 ? -0.18 : 0.22, 0]}
+              key={sIdx}
+              position={[seg.x, DECK_Y, seg.z]}
+              rotation={[0, seg.yaw, 0]}
             >
-              {/* Dark Charcoal Leather Desk Mat */}
+              <mesh position={[0, 0.54, 0]} castShadow receiveShadow renderOrder={2}>
+                <boxGeometry args={[1.08, 1.06, 1.12]} />
+                <meshStandardMaterial
+                  map={teakRich?.map ?? null}
+                  bumpMap={teakRich?.bumpMap ?? null}
+                  bumpScale={0.024}
+                  roughness={0.46}
+                />
+              </mesh>
+              <mesh position={[0, 1.11, 0]} castShadow receiveShadow renderOrder={2}>
+                <boxGeometry args={[1.14, 0.1, 1.3]} />
+                <meshPhysicalMaterial
+                  map={travertine?.map ?? null}
+                  bumpMap={travertine?.bumpMap ?? null}
+                  bumpScale={0.018}
+                  roughness={0.32}
+                  clearcoat={0.18}
+                />
+              </mesh>
+              {/* Recessed Warm Under-Counter Toe-Kick LED Accent */}
+              <mesh position={[0, 0.06, -0.57]} renderOrder={2}>
+                <boxGeometry args={[1.06, 0.035, 0.03]} />
+                <meshStandardMaterial
+                  ref={sIdx === 4 ? receptionDeskAccentRef : undefined}
+                  color="#fff3d6"
+                  emissive="#ffae4a"
+                  emissiveIntensity={0.25}
+                  toneMapped={false}
+                />
+              </mesh>
+            </group>
+          ))}
+
+          {/* Dual Sleek Reception PMS Workstations mounted cleanly on curved counter */}
+          {[
+            { mx: -2.05, mz: 13.84, rotY: -0.24 },
+            { mx: 1.75, mz: 13.86, rotY: 0.24 },
+          ].map((ws, wIdx) => (
+            <group
+              key={ws.mx}
+              position={[ws.mx, DECK_Y + 1.16, ws.mz]}
+              rotation={[0, ws.rotY, 0]}
+            >
               <mesh position={[0, 0.004, 0.12]} receiveShadow renderOrder={2}>
                 <boxGeometry args={[0.88, 0.008, 0.44]} />
                 <meshStandardMaterial color="#1f2023" roughness={0.78} />
               </mesh>
-              {/* Brushed-Aluminum L-Stand Base & Stem */}
               <mesh position={[0, 0.016, -0.14]} renderOrder={2}>
                 <boxGeometry args={[0.22, 0.016, 0.16]} />
                 <meshStandardMaterial color="#c4cbd2" roughness={0.28} metalness={0.86} />
@@ -1080,12 +1212,10 @@ export function GrandPavilionHub() {
                 <boxGeometry args={[0.055, 0.28, 0.022]} />
                 <meshStandardMaterial color="#c4cbd2" roughness={0.28} metalness={0.86} />
               </mesh>
-              {/* Ultra-Slim Matte-Black Beveled Display Housing (0.62m x 0.36m) */}
               <mesh position={[0, 0.3, -0.15]} castShadow renderOrder={2}>
                 <boxGeometry args={[0.62, 0.36, 0.024]} />
                 <meshStandardMaterial color="#15181d" roughness={0.28} metalness={0.72} />
               </mesh>
-              {/* Glowing Dark-Mode PMS Dashboard Screen (visible from Reception POV & staff side) */}
               <mesh position={[0, 0.3, -0.165]} rotation={[0, Math.PI, 0]} renderOrder={2}>
                 <planeGeometry args={[0.58, 0.32]} />
                 <meshStandardMaterial
@@ -1096,7 +1226,6 @@ export function GrandPavilionHub() {
                   roughness={0.2}
                 />
               </mesh>
-              {/* Low-Profile Wireless Keyboard & Mouse */}
               <mesh position={[-0.06, 0.016, 0.12]} castShadow renderOrder={2}>
                 <boxGeometry args={[0.36, 0.014, 0.12]} />
                 <meshStandardMaterial color="#272b30" roughness={0.45} metalness={0.55} />
@@ -1105,7 +1234,6 @@ export function GrandPavilionHub() {
                 <boxGeometry args={[0.06, 0.022, 0.095]} />
                 <meshStandardMaterial color="#272b30" roughness={0.4} metalness={0.5} />
               </mesh>
-              {/* Brushed-Brass Pen Holder + Pens */}
               <mesh position={[-0.36, 0.055, -0.02]} castShadow renderOrder={2}>
                 <cylinderGeometry args={[0.036, 0.038, 0.095, 14]} />
                 <meshStandardMaterial color="#c8a258" roughness={0.26} metalness={0.88} />
@@ -1114,7 +1242,6 @@ export function GrandPavilionHub() {
                 <cylinderGeometry args={[0.005, 0.005, 0.13, 6]} />
                 <meshStandardMaterial color="#1a1d22" roughness={0.3} metalness={0.7} />
               </mesh>
-              {/* Stacked Guest Welcome Leather Folio Binders */}
               <mesh position={[0.42, 0.022, -0.04]} rotation={[0, 0.12, 0]} castShadow renderOrder={2}>
                 <boxGeometry args={[0.24, 0.036, 0.31]} />
                 <meshStandardMaterial color="#6e4427" roughness={0.68} />
@@ -1123,7 +1250,6 @@ export function GrandPavilionHub() {
                 <boxGeometry args={[0.23, 0.014, 0.3]} />
                 <meshStandardMaterial color="#e6dfd2" roughness={0.86} />
               </mesh>
-              {/* Compact Matte-Black Resort Desk Telephone (on Station 1) */}
               {wIdx === 0 && (
                 <group position={[-0.56, 0.032, 0.08]} rotation={[0, 0.25, 0]}>
                   <mesh castShadow renderOrder={2}>
@@ -1139,12 +1265,11 @@ export function GrandPavilionHub() {
             </group>
           ))}
 
-          {/* Countertop Sculpted Matte-Ceramic Ribbed Vase + Delicate Tropical Orchid & Frangipani Arrangement */}
-          <group position={[-3.48, 1.16, -0.12]}>
+          {/* Countertop Sculpted Matte-Ceramic Ribbed Vase + Tropical Orchid Arrangement */}
+          <group position={[-3.38, DECK_Y + 1.16, 13.52]}>
             <mesh geometry={furn.ribbedVase} castShadow receiveShadow renderOrder={2}>
               <meshStandardMaterial color="#ece6db" roughness={0.82} metalness={0.02} />
             </mesh>
-            {/* Graceful Arching Orchid Stems + Matte Velvety Cream-White Petals & Palm Frond Accents */}
             {[
               { rotY: 0.2, tilt: 0.24, h: 0.56 },
               { rotY: 2.2, tilt: 0.28, h: 0.5 },
@@ -1155,7 +1280,6 @@ export function GrandPavilionHub() {
                   <cylinderGeometry args={[0.004, 0.007, stem.h, 6]} />
                   <meshStandardMaterial color="#3c5e2b" roughness={0.78} />
                 </mesh>
-                {/* Multi-Petal Matte-Velvety White Tropical Orchid Blooms */}
                 {[0.58, 0.78, 0.96].map((frac, bIdx) => (
                   <group key={bIdx} position={[0, stem.h * frac, 0.02]} rotation={[0.4, bIdx * 0.8, 0]}>
                     {[0, 1, 2, 3, 4].map((p) => (
@@ -1179,7 +1303,6 @@ export function GrandPavilionHub() {
                         />
                       </mesh>
                     ))}
-                    {/* Warm Golden Center Labellum */}
                     <mesh renderOrder={2}>
                       <sphereGeometry args={[0.012, 8, 6]} />
                       <meshStandardMaterial color="#f2c445" roughness={0.75} />
@@ -1188,7 +1311,6 @@ export function GrandPavilionHub() {
                 ))}
               </group>
             ))}
-            {/* Sculpted Arching Tropical Leaf Sprays */}
             {[0.8, 2.9, 5.1].map((ang) => (
               <mesh
                 key={ang}
@@ -1203,9 +1325,9 @@ export function GrandPavilionHub() {
             ))}
           </group>
 
-          {/* Two Symmetrical Sculpted Stone/Terracotta Floor Planters Flanking Reception Desk + Warm Uplights */}
-          {[-5.15, 5.15].map((px, pIdx) => (
-            <group key={px} position={[px, 0, 0]}>
+          {/* Two Symmetrical Sculpted Stone/Terracotta Floor Planters Flanking Curved Reception Counter */}
+          {[-4.85, 4.85].map((px, pIdx) => (
+            <group key={px} position={[px, DECK_Y, 13.45]}>
               <mesh geometry={furn.floorPlanter} castShadow receiveShadow renderOrder={2}>
                 <meshPhysicalMaterial
                   map={travertine?.map ?? null}
@@ -1215,7 +1337,6 @@ export function GrandPavilionHub() {
                   roughness={0.78}
                 />
               </mesh>
-              {/* Recessed Warm Dusk/Night Uplight Ring Inside Planter Rim */}
               <mesh position={[0, 0.66, 0]} rotation={[Math.PI * 0.5, 0, 0]} renderOrder={2}>
                 <torusGeometry args={[0.31, 0.018, 6, 20]} />
                 <meshStandardMaterial
@@ -1233,7 +1354,7 @@ export function GrandPavilionHub() {
         </group>
 
         {/* Backlit Brushed-Brass "THE SUNTROPIC" Architectural Wall Sign */}
-        <group position={[0, DECK_Y + 1.55, 16.68]}>
+        <group position={[0, DECK_Y + 1.55, 16.38]}>
           <mesh position={[0, 0, 0.03]} renderOrder={2}>
             <boxGeometry args={[4.42, 1.08, 0.03]} />
             <meshStandardMaterial
@@ -1250,53 +1371,67 @@ export function GrandPavilionHub() {
           </mesh>
         </group>
 
-        {/* Secondary Concierge Desk + Bellboy Brass Luggage Trolley */}
-        <group position={[9.2, DECK_Y, 15.0]}>
+        {/* Secondary Concierge Desk + Bellboy Brass Luggage Trolley (also clickable for Concierge tab!) */}
+        <group
+          position={[8.2, DECK_Y, 13.4]}
+          rotation={[0, -0.22, 0]}
+          onClick={(e) => {
+            e.stopPropagation();
+            const store = useResortStore.getState();
+            if (store.selectedDestination !== "grand-pavilion") {
+              store.selectPavilion();
+            }
+            store.openReceptionHub("concierge");
+          }}
+          onPointerOver={onReceptionOver}
+          onPointerOut={onPointerOut}
+        >
           <mesh position={[0, 0.48, 0]} castShadow receiveShadow renderOrder={2}>
-            <boxGeometry args={[3.1, 0.96, 0.92]} />
+            <boxGeometry args={[2.9, 0.96, 0.9]} />
             <meshStandardMaterial map={teakRich?.map ?? null} roughness={0.48} />
           </mesh>
           <mesh position={[0, 1.0, 0]} castShadow receiveShadow renderOrder={2}>
-            <boxGeometry args={[3.26, 0.08, 1.04]} />
+            <boxGeometry args={[3.06, 0.08, 1.02]} />
             <meshPhysicalMaterial map={travertine?.map ?? null} roughness={0.34} clearcoat={0.16} />
           </mesh>
-          <mesh position={[-0.65, 1.24, 0.1]} castShadow renderOrder={2}>
+          <mesh position={[-0.6, 1.24, 0.1]} castShadow renderOrder={2}>
             <boxGeometry args={[0.52, 0.32, 0.035]} />
             <meshStandardMaterial color="#181c22" roughness={0.22} metalness={0.75} />
           </mesh>
-          <mesh position={[0.92, 1.22, 0]} castShadow renderOrder={2}>
+          <mesh position={[0.88, 1.22, 0]} castShadow renderOrder={2}>
             <cylinderGeometry args={[0.14, 0.18, 0.34, 14]} />
             <meshStandardMaterial color="#cfa95e" roughness={0.28} metalness={0.86} />
           </mesh>
-          <group position={[2.65, 0, 0.55]}>
+          <group position={[2.35, 0, 0.45]}>
             <mesh position={[0, 0.12, 0]} castShadow renderOrder={2}>
-              <boxGeometry args={[1.15, 0.12, 0.72]} />
+              <boxGeometry args={[1.1, 0.12, 0.7]} />
               <meshStandardMaterial color="#5c2824" roughness={0.85} />
             </mesh>
-            {[-0.5, 0.5].map((tx) => (
+            {[-0.48, 0.48].map((tx) => (
               <mesh key={tx} position={[tx, 0.96, 0]} castShadow renderOrder={2}>
                 <cylinderGeometry args={[0.025, 0.025, 1.62, 8]} />
                 <meshStandardMaterial color="#cfa95e" roughness={0.24} metalness={0.9} />
               </mesh>
             ))}
             <mesh position={[0, 1.76, 0]} castShadow renderOrder={2}>
-              <boxGeometry args={[1.05, 0.045, 0.045]} />
+              <boxGeometry args={[1.0, 0.045, 0.045]} />
               <meshStandardMaterial color="#cfa95e" roughness={0.24} metalness={0.9} />
             </mesh>
-            <mesh position={[-0.18, 0.42, 0]} castShadow renderOrder={2}>
-              <boxGeometry args={[0.52, 0.48, 0.28]} />
+            <mesh position={[-0.16, 0.42, 0]} castShadow renderOrder={2}>
+              <boxGeometry args={[0.5, 0.46, 0.26]} />
               <meshStandardMaterial color="#7a4c2d" roughness={0.64} />
             </mesh>
-            <mesh position={[0.28, 0.34, 0.05]} castShadow renderOrder={2}>
-              <boxGeometry args={[0.38, 0.34, 0.24]} />
+            <mesh position={[0.26, 0.34, 0.05]} castShadow renderOrder={2}>
+              <boxGeometry args={[0.36, 0.34, 0.24]} />
               <meshStandardMaterial color="#a67c52" roughness={0.62} />
             </mesh>
           </group>
         </group>
 
-        {/* Two Symmetrical Sculpted Welcome Lounges */}
+        {/* Two Symmetrical Sculpted Welcome Lounges angled gently along the elliptical South arc */}
         <WelcomeLoungeGrouping
-          position={[-16.5, DECK_Y, 15.2]}
+          position={[-14.0, DECK_Y, 12.2]}
+          rotationY={0.26}
           boucle={boucle}
           rattan={rattan}
           teakRich={teakRich}
@@ -1304,7 +1439,8 @@ export function GrandPavilionHub() {
           ikat={ikat}
         />
         <WelcomeLoungeGrouping
-          position={[19.2, DECK_Y, 15.2]}
+          position={[14.8, DECK_Y, 11.8]}
+          rotationY={-0.28}
           boucle={boucle}
           rattan={rattan}
           teakRich={teakRich}
@@ -1315,13 +1451,13 @@ export function GrandPavilionHub() {
 
       {/* ==================== ZONE B: SIGNATURE OVERWATER BAR & OPEN LIVE KITCHEN ==================== */}
       <group name="ZoneB_BarAndLiveKitchen">
-        <group position={[-16.4, DECK_Y, 2.2]}>
+        <group position={[-15.6, DECK_Y, 2.0]}>
           <mesh position={[0, 0.54, 0]} castShadow receiveShadow renderOrder={2}>
-            <boxGeometry args={[1.05, 1.08, 11.4]} />
+            <boxGeometry args={[1.02, 1.08, 10.8]} />
             <meshStandardMaterial map={teakRich?.map ?? null} roughness={0.46} />
           </mesh>
           <mesh position={[0.08, 1.12, 0]} castShadow receiveShadow renderOrder={2}>
-            <boxGeometry args={[1.38, 0.09, 11.65]} />
+            <boxGeometry args={[1.34, 0.09, 11.05]} />
             <meshPhysicalMaterial
               map={travertine?.map ?? null}
               bumpMap={travertine?.bumpMap ?? null}
@@ -1330,31 +1466,29 @@ export function GrandPavilionHub() {
               clearcoat={0.18}
             />
           </mesh>
-          <mesh position={[-2.65, 0.54, 5.25]} castShadow receiveShadow renderOrder={2}>
-            <boxGeometry args={[5.4, 1.08, 1.02]} />
+          <mesh position={[-2.55, 0.54, 5.0]} castShadow receiveShadow renderOrder={2}>
+            <boxGeometry args={[5.2, 1.08, 1.0]} />
             <meshStandardMaterial map={teakRich?.map ?? null} roughness={0.46} />
           </mesh>
-          <mesh position={[-2.65, 1.12, 5.32]} castShadow receiveShadow renderOrder={2}>
-            <boxGeometry args={[5.65, 0.09, 1.32]} />
+          <mesh position={[-2.55, 1.12, 5.06]} castShadow receiveShadow renderOrder={2}>
+            <boxGeometry args={[5.45, 0.09, 1.28]} />
             <meshPhysicalMaterial map={travertine?.map ?? null} roughness={0.32} clearcoat={0.18} />
           </mesh>
         </group>
 
-        {/* Tiered Backlit Bottle & Glassware Display Island */}
-        <group position={[-21.2, DECK_Y, 1.6]}>
+        <group position={[-20.4, DECK_Y, 1.5]}>
           <mesh position={[0, 0.56, 0]} castShadow receiveShadow renderOrder={2}>
-            <boxGeometry args={[0.82, 1.12, 7.6]} />
+            <boxGeometry args={[0.8, 1.12, 7.2]} />
             <meshStandardMaterial map={teakRich?.map ?? null} roughness={0.48} />
           </mesh>
           {[1.18, 1.72, 2.26].map((sy) => (
             <mesh key={sy} position={[0, sy, 0]} castShadow renderOrder={2}>
-              <boxGeometry args={[0.52, 0.05, 7.3]} />
+              <boxGeometry args={[0.5, 0.05, 6.9]} />
               <meshStandardMaterial color="#cfa95e" roughness={0.3} metalness={0.82} />
             </mesh>
           ))}
         </group>
 
-        {/* 12 Sculpted Splayed-Leg Bar Stools (2 InstancedMesh draw calls) */}
         <instancedMesh
           ref={barStoolLegsRef}
           args={[furn.barStoolLegs, undefined, instances.barStoolLegMats.length]}
@@ -1380,41 +1514,29 @@ export function GrandPavilionHub() {
           />
         </instancedMesh>
 
-        {/* 36 Instanced Tinted Liquor Bottles & Glassware (transmission ONLY on 'high') */}
         <instancedMesh
           ref={bottlesRef}
           args={[undefined, undefined, instances.bottleMats.length]}
-          castShadow={isHighTier}
+          castShadow
           renderOrder={3}
         >
           <cylinderGeometry args={[0.35, 0.5, 1, 10]} />
-          {isHighTier ? (
-            <meshPhysicalMaterial
-              roughness={0.12}
-              metalness={0.08}
-              transmission={0.55}
-              transparent
-              opacity={0.9}
-            />
-          ) : (
-            <meshStandardMaterial
-              roughness={0.1}
-              metalness={0.2}
-              transparent
-              opacity={0.62}
-              envMapIntensity={1.6}
-            />
-          )}
+          <meshPhysicalMaterial
+            roughness={0.12}
+            metalness={0.08}
+            transmission={0.55}
+            transparent
+            opacity={0.9}
+          />
         </instancedMesh>
 
-        {/* 6 Warm Hanging Brushed-Brass Bar Pendant Lights */}
-        {[-2.4, -0.5, 1.4, 3.3, 5.2, 7.1].map((pz, pIdx) => (
-          <group key={pz} position={[-16.2, DECK_Y + 2.75, pz]}>
-            <mesh position={[0, 1.1, 0]} renderOrder={2}>
-              <cylinderGeometry args={[0.012, 0.012, 2.2, 6]} />
+        {[-2.2, -0.4, 1.4, 3.2, 5.0, 6.8].map((pz, pIdx) => (
+          <group key={pz} position={[-15.4, DECK_Y + 2.75, pz]}>
+            <mesh position={[0, 1.35, 0]} renderOrder={2}>
+              <cylinderGeometry args={[0.012, 0.012, 2.7, 6]} />
               <meshStandardMaterial color="#1f1d1b" roughness={0.5} metalness={0.7} />
             </mesh>
-            <mesh position={[0, 0, 0]} castShadow renderOrder={2}>
+            <mesh castShadow renderOrder={2}>
               <coneGeometry args={[0.24, 0.28, 16]} />
               <meshStandardMaterial color="#cfa95e" roughness={0.28} metalness={0.86} />
             </mesh>
@@ -1433,18 +1555,18 @@ export function GrandPavilionHub() {
           </group>
         ))}
 
-        {/* Open Live Kitchen */}
-        <group name="OpenLiveKitchen" position={[-21.2, DECK_Y, -8.8]}>
-          <mesh position={[3.6, 0.5, 0]} castShadow receiveShadow renderOrder={2}>
-            <boxGeometry args={[1.15, 1.0, 7.6]} />
+        {/* Open Live Kitchen cleanly nested inside North-West elliptical arc */}
+        <group name="OpenLiveKitchen" position={[-19.8, DECK_Y, -7.2]}>
+          <mesh position={[3.3, 0.5, 0]} castShadow receiveShadow renderOrder={2}>
+            <boxGeometry args={[1.1, 1.0, 6.8]} />
             <meshStandardMaterial color="#cfd6dc" roughness={0.25} metalness={0.85} />
           </mesh>
           <mesh position={[0, 0.48, 0]} castShadow receiveShadow renderOrder={2}>
-            <boxGeometry args={[2.1, 0.96, 6.8]} />
+            <boxGeometry args={[1.95, 0.96, 6.2]} />
             <meshStandardMaterial color="#c6ced5" roughness={0.24} metalness={0.86} />
           </mesh>
-          <mesh position={[0, 0.99, -0.8]} renderOrder={2}>
-            <boxGeometry args={[1.15, 0.06, 2.4]} />
+          <mesh position={[0, 0.99, -0.6]} renderOrder={2}>
+            <boxGeometry args={[1.1, 0.06, 2.2]} />
             <meshStandardMaterial
               ref={grillGlowMatRef}
               color="#3a1c12"
@@ -1455,15 +1577,15 @@ export function GrandPavilionHub() {
             />
           </mesh>
           <mesh position={[0, 2.85, 0]} castShadow renderOrder={2}>
-            <boxGeometry args={[2.35, 0.78, 6.6]} />
+            <boxGeometry args={[2.2, 0.76, 6.0]} />
             <meshStandardMaterial color="#1a1d21" roughness={0.42} metalness={0.78} />
           </mesh>
           <mesh position={[0, 4.1, 0]} castShadow renderOrder={2}>
-            <boxGeometry args={[0.95, 1.85, 1.4]} />
+            <boxGeometry args={[0.9, 1.85, 1.35]} />
             <meshStandardMaterial color="#1d2126" roughness={0.42} metalness={0.78} />
           </mesh>
-          {[-2.8, 2.8].map((rz) =>
-            [-0.95, 0.95].map((rx) => (
+          {[-2.5, 2.5].map((rz) =>
+            [-0.9, 0.9].map((rx) => (
               <mesh key={`${rx}-${rz}`} position={[rx, 4.0, rz]} renderOrder={2}>
                 <cylinderGeometry args={[0.025, 0.025, 2.1, 8]} />
                 <meshStandardMaterial color="#2a2f36" roughness={0.35} metalness={0.85} />
@@ -1475,7 +1597,6 @@ export function GrandPavilionHub() {
 
       {/* ==================== ZONE C: SCULPTED GRAND RESTAURANT DINING (INSTANCED) ==================== */}
       <group name="ZoneC_GrandRestaurant">
-        {/* Beveled Rounded-Corner Teak Tabletops (4-Seater & 6-Seater) */}
         <instancedMesh
           ref={tableTop4Ref}
           args={[furn.tableTop4, undefined, instances.tableTop4Mats.length]}
@@ -1509,7 +1630,6 @@ export function GrandPavilionHub() {
           />
         </instancedMesh>
 
-        {/* Sculpted Turned Teak Architectural Table Pedestals */}
         <instancedMesh
           ref={tablePedestalsRef}
           args={[furn.tablePedestal, undefined, instances.tablePedestalMats.length]}
@@ -1524,7 +1644,6 @@ export function GrandPavilionHub() {
           />
         </instancedMesh>
 
-        {/* 96 Ergonomic Sculpted Non-Boxy Dining Chairs (3 InstancedMesh draw calls) */}
         <instancedMesh
           ref={chairLegsRef}
           args={[furn.chairLegs, undefined, instances.chairLegMats.length]}
@@ -1568,7 +1687,6 @@ export function GrandPavilionHub() {
           />
         </instancedMesh>
 
-        {/* Cordless Brushed-Brass Table Lanterns */}
         <instancedMesh
           ref={lanternBasesRef}
           args={[undefined, undefined, instances.lanternBaseMats.length]}
@@ -1592,7 +1710,6 @@ export function GrandPavilionHub() {
           />
         </instancedMesh>
 
-        {/* Ceramic Dinner Plates & Stemmed Crystal Wine Glasses */}
         <instancedMesh
           ref={platesRef}
           args={[undefined, undefined, instances.plateMats.length]}
@@ -1607,55 +1724,40 @@ export function GrandPavilionHub() {
           args={[furn.wineGlass, undefined, instances.wineGlassMats.length]}
           renderOrder={3}
         >
-          {isHighTier ? (
-            <meshPhysicalMaterial
-              color="#eefaff"
-              transmission={0.88}
-              transparent
-              opacity={0.95}
-              ior={1.5}
-              roughness={0.06}
-              metalness={0.05}
-            />
-          ) : (
-            <meshStandardMaterial
-              color="#eefaff"
-              transparent
-              opacity={0.34}
-              roughness={0.08}
-              metalness={0.22}
-              envMapIntensity={1.6}
-              depthWrite={false}
-            />
-          )}
+          <meshPhysicalMaterial
+            color="#eefaff"
+            transmission={0.88}
+            transparent
+            opacity={0.95}
+            ior={1.5}
+            roughness={0.06}
+            metalness={0.05}
+          />
         </instancedMesh>
       </group>
 
-      {/* ==================== ZONE D: RELOCATED EAST-WING LIVE MUSIC STAGE (FACING DINERS, OCEAN BEHIND) ==================== */}
+      {/* ==================== ZONE D: EAST ELLIPTICAL OCEAN-FACING LIVE MUSIC STAGE ==================== */}
       <group
         name="ZoneD_LiveMusicStage"
-        position={[24.0, DECK_Y, -3.0]}
+        position={[21.4, DECK_Y, -1.6]}
         rotation={[0, -Math.PI * 0.5, 0]}
       >
-        {/* Elevated Dark-Teak Stage Platform (12.2m wide x 5.6m deep, +0.65m height) */}
         <mesh position={[0, 0.325, 0]} castShadow receiveShadow renderOrder={2}>
-          <boxGeometry args={[12.2, 0.65, 5.6]} />
+          <boxGeometry args={[11.2, 0.65, 5.2]} />
           <meshStandardMaterial map={teakRich?.map ?? null} color="#4a2e19" roughness={0.5} />
         </mesh>
-        {/* Wide Front Access Steps facing West toward Restaurant Diners (+Z in stage-local space) */}
-        <mesh position={[0, 0.11, 3.25]} castShadow receiveShadow renderOrder={2}>
-          <boxGeometry args={[4.4, 0.22, 0.42]} />
+        <mesh position={[0, 0.11, 3.05]} castShadow receiveShadow renderOrder={2}>
+          <boxGeometry args={[4.2, 0.22, 0.42]} />
           <meshStandardMaterial map={teakRich?.map ?? null} color="#58371f" roughness={0.54} />
         </mesh>
-        <mesh position={[0, 0.32, 2.92]} castShadow receiveShadow renderOrder={2}>
-          <boxGeometry args={[4.4, 0.22, 0.42]} />
+        <mesh position={[0, 0.32, 2.72]} castShadow receiveShadow renderOrder={2}>
+          <boxGeometry args={[4.2, 0.22, 0.42]} />
           <meshStandardMaterial map={teakRich?.map ?? null} color="#58371f" roughness={0.54} />
         </mesh>
 
-        {/* Full Procedural Band Gear on Stage Top (y = 0.65 local) */}
         <group position={[0, 0.65, 0]}>
-          {/* Drum Kit (Center-Rear, facing diners at +Z) */}
-          <group position={[0, 0, -1.1]}>
+          {/* Drum Kit */}
+          <group position={[0, 0, -1.0]}>
             <mesh position={[0, 0.36, 0]} rotation={[Math.PI * 0.5, 0, 0]} castShadow renderOrder={2}>
               <cylinderGeometry args={[0.36, 0.36, 0.46, 20]} />
               <meshStandardMaterial color="#7a1f1f" roughness={0.28} metalness={0.25} />
@@ -1698,8 +1800,8 @@ export function GrandPavilionHub() {
             ))}
           </group>
 
-          {/* Stage Electric Piano / Keyboard on X-Stand */}
-          <group position={[-3.45, 0, 0.1]} rotation={[0, 0.28, 0]}>
+          {/* Stage Keyboard on X-Stand */}
+          <group position={[-3.2, 0, 0.1]} rotation={[0, 0.28, 0]}>
             <mesh position={[0, 0.84, 0]} castShadow renderOrder={2}>
               <boxGeometry args={[1.48, 0.12, 0.42]} />
               <meshStandardMaterial color="#181b20" roughness={0.32} metalness={0.62} />
@@ -1718,8 +1820,8 @@ export function GrandPavilionHub() {
             </mesh>
           </group>
 
-          {/* Sculpted Acoustic Guitar on Stand */}
-          <group position={[3.45, 0, 0.2]} rotation={[0, -0.35, 0]}>
+          {/* Acoustic Guitar on Stand */}
+          <group position={[3.2, 0, 0.2]} rotation={[0, -0.35, 0]}>
             <mesh position={[0, 0.38, 0]} castShadow renderOrder={2}>
               <cylinderGeometry args={[0.2, 0.22, 0.11, 16]} />
               <meshStandardMaterial color="#b07238" roughness={0.42} />
@@ -1734,10 +1836,10 @@ export function GrandPavilionHub() {
             </mesh>
           </group>
 
-          {/* 3 Vocal Mic Stands & Angled Floor Monitor Wedges */}
-          {[-1.7, 0, 1.7].map((mx) => (
+          {/* 3 Vocal Mic Stands & Floor Monitors */}
+          {[-1.6, 0, 1.6].map((mx) => (
             <group key={mx}>
-              <group position={[mx, 0, 1.85]}>
+              <group position={[mx, 0, 1.72]}>
                 <mesh position={[0, 0.02, 0]} renderOrder={2}>
                   <cylinderGeometry args={[0.15, 0.16, 0.04, 12]} />
                   <meshStandardMaterial color="#1d2126" roughness={0.45} metalness={0.7} />
@@ -1751,23 +1853,23 @@ export function GrandPavilionHub() {
                   <meshStandardMaterial color="#8f98a3" roughness={0.3} metalness={0.85} />
                 </mesh>
               </group>
-              <mesh position={[mx, 0.16, 2.45]} rotation={[0.42, 0, 0]} castShadow renderOrder={2}>
-                <boxGeometry args={[0.56, 0.28, 0.36]} />
+              <mesh position={[mx, 0.16, 2.28]} rotation={[0.42, 0, 0]} castShadow renderOrder={2}>
+                <boxGeometry args={[0.54, 0.28, 0.34]} />
                 <meshStandardMaterial color="#17191d" roughness={0.75} metalness={0.2} />
               </mesh>
             </group>
           ))}
 
           {/* Flanking Stage PA Speaker Stacks */}
-          {[-5.35, 5.35].map((px) => (
-            <mesh key={px} position={[px, 0.78, 2.05]} castShadow renderOrder={2}>
-              <boxGeometry args={[0.68, 1.56, 0.62]} />
+          {[-4.95, 4.95].map((px) => (
+            <mesh key={px} position={[px, 0.78, 1.9]} castShadow renderOrder={2}>
+              <boxGeometry args={[0.64, 1.56, 0.58]} />
               <meshStandardMaterial color="#181b20" roughness={0.72} metalness={0.25} />
             </mesh>
           ))}
         </group>
 
-        {/* Overhead Matte-Black Box-Truss Rig (InstancedMesh) */}
+        {/* Overhead Matte-Black Box-Truss Rig */}
         <instancedMesh
           ref={trussRef}
           args={[undefined, undefined, instances.trussMats.length]}
@@ -1778,9 +1880,9 @@ export function GrandPavilionHub() {
           <meshStandardMaterial color="#16191e" roughness={0.42} metalness={0.82} />
         </instancedMesh>
 
-        {/* 8 Stage Spotlights + Silky-Smooth Custom GLSL Volumetric Light Beams (ZERO hard cone edges!) */}
+        {/* 8 Stage Spotlights + Custom GLSL Fresnel Volumetric Light Beams */}
         {STAGE_SPOTLIGHTS.map((spot, idx) => (
-          <group key={spot.offset} position={[spot.offset, 4.08, 2.48]}>
+          <group key={spot.offset} position={[spot.offset, 4.04, 2.28]}>
             <mesh rotation={[0.42, 0, 0]} castShadow renderOrder={2}>
               <cylinderGeometry args={[0.11, 0.14, 0.28, 12]} />
               <meshStandardMaterial color="#181b20" roughness={0.38} metalness={0.85} />
@@ -1797,7 +1899,6 @@ export function GrandPavilionHub() {
                 toneMapped={false}
               />
             </mesh>
-            {/* Custom GLSL Fresnel + Vertical Attenuation Volumetric Cone */}
             <mesh
               ref={(el) => {
                 stageBeamMeshesRef.current[idx] = el;
@@ -1817,23 +1918,23 @@ export function GrandPavilionHub() {
       {/* ==================== LOCALIZED TRANSIENT DUSK/NIGHT HUB LIGHTING ==================== */}
       <pointLight
         ref={hubWarmLight1Ref}
-        position={[0, DECK_Y + 4.4, 12]}
+        position={[0, DECK_Y + 4.8, 11.5]}
         color="#ffbe73"
         intensity={0}
-        distance={36}
+        distance={38}
         decay={2}
       />
       <pointLight
         ref={hubWarmLight2Ref}
-        position={[8, DECK_Y + 4.4, -2]}
+        position={[7, DECK_Y + 5.2, -2]}
         color="#ffbe73"
         intensity={0}
-        distance={36}
+        distance={40}
         decay={2}
       />
       <pointLight
         ref={barLightRef}
-        position={[-17, DECK_Y + 3.8, 1]}
+        position={[-16, DECK_Y + 3.8, 1]}
         color="#ffae52"
         intensity={0}
         distance={28}
@@ -1841,7 +1942,7 @@ export function GrandPavilionHub() {
       />
       <pointLight
         ref={stageLightLeftRef}
-        position={[22.5, DECK_Y + 3.6, -6.2]}
+        position={[20.5, DECK_Y + 3.6, -5.2]}
         color="#ffb347"
         intensity={0}
         distance={18}
@@ -1849,7 +1950,7 @@ export function GrandPavilionHub() {
       />
       <pointLight
         ref={stageLightRightRef}
-        position={[22.5, DECK_Y + 3.6, 0.2]}
+        position={[20.5, DECK_Y + 3.6, 1.8]}
         color="#48dbfb"
         intensity={0}
         distance={18}

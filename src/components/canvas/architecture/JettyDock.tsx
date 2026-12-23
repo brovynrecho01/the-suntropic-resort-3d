@@ -44,17 +44,17 @@ interface PlanterBoxSpec {
  * Every span is carefully routed through open turquoise water channels with zero villa collisions.
  */
 const WALKWAY_SPANS: WalkwaySpan[] = [
-  // 1. Grand Pavilion North Arrival Promenade -> Sweeping Diagonal Main Spine -> Central Plaza -> Hero 02
+  // 1. Grand Pavilion North Elliptical Arrival Promenade (world z = 7.0) -> Sweeping Diagonal Main Spine -> Central Plaza -> Hero 02
   {
-    from: [-22.0, 8.9],
-    to: [-9.5, 5.2],
-    width: 3.2,
+    from: [-22.0, 6.8],
+    to: [-9.5, 4.8],
+    width: 3.4,
     bollardSpacing: 5.5,
     bollardBothSides: true,
-    endExtend: 0.65,
+    endExtend: 0.75,
   },
   {
-    from: [-9.5, 5.2],
+    from: [-9.5, 4.8],
     to: [0, 1.8],
     width: 3.2,
     bollardSpacing: 5.2,

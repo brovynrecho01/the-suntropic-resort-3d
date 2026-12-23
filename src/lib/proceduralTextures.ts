@@ -114,6 +114,7 @@ let boucleFabricCache: PBRTextureSet | null = null;
 let naturalTeakRichCache: PBRTextureSet | null = null;
 let travertineStoneCache: PBRTextureSet | null = null;
 let wovenRattanCache: PBRTextureSet | null = null;
+let thatchStrawCache: PBRTextureSet | null = null;
 let cloudDataUrlCache: string | null = null;
 
 /**
@@ -1645,6 +1646,107 @@ export function getCoralLimestoneTextures(): CoralTextureSet {
     brainBump: finalizeTexture(brainCanvas, 2, 2, false),
   };
   return coralTexCache;
+}
+
+/**
+ * 21. Indonesian Alang-Alang / Natural Straw Thatch PBR Set (512x512)
+ * Warm sun-bleached straw fibers (#b89b6a, #8e7248, #d4bc8d) with dense directional
+ * straw stalks, layered hand-bundled thatch shadow overlaps, high bump relief & dry matte roughness.
+ */
+export function getThatchStrawTextures(): PBRTextureSet {
+  if (thatchStrawCache) return thatchStrawCache;
+
+  const size = getTextureResolution(512);
+  const colorCanvas = createCanvas(size, size);
+  const roughCanvas = createCanvas(size, size);
+  const bumpCanvas = createCanvas(size, size);
+
+  const cCtx = colorCanvas.getContext("2d");
+  const rCtx = roughCanvas.getContext("2d");
+  const bCtx = bumpCanvas.getContext("2d");
+
+  if (cCtx && rCtx && bCtx) {
+    const cImg = cCtx.createImageData(size, size);
+    const rImg = rCtx.createImageData(size, size);
+    const bImg = bCtx.createImageData(size, size);
+
+    for (let y = 0; y < size; y++) {
+      const ny = y / size;
+      // Layered overlapping thatch shingle bands (6 horizontal courses per tile)
+      const coursePhase = (ny * 6.0) % 1.0;
+      const courseShadow =
+        coursePhase < 0.14 ? 0.62 + (coursePhase / 0.14) * 0.38 : 1.0;
+      const courseEdgeRidge = coursePhase < 0.08 ? -42 : 0;
+
+      for (let x = 0; x < size; x++) {
+        const nx = x / size;
+
+        // Dense vertical/radial straw stalk bundles with subtle natural drift
+        const drift = (fbm2(nx * 6.0, ny * 4.0, 2) - 0.5) * 0.035;
+        const sx = nx + drift;
+        const fineStalk = fbm2(sx * 165.0, ny * 11.0, 3);
+        const coarseBundle = fbm2(sx * 38.0 + 4.2, ny * 6.0 + 1.7, 3);
+        const microStrand = hash2(Math.floor(sx * 420), Math.floor(ny * 28));
+        const sunBleach = fbm2(nx * 5.0 + 9.1, ny * 5.0 + 2.3, 3);
+
+        // Combine stalk brightness (0 = deep straw shadow crevice, 1 = sunlit golden alang-alang blade)
+        const straw = Math.max(
+          0,
+          Math.min(
+            1,
+            fineStalk * 0.52 +
+              coarseBundle * 0.28 +
+              microStrand * 0.14 +
+              sunBleach * 0.12 -
+              0.04
+          )
+        );
+
+        // Rich Indonesian straw palette: #8e7248 -> #b89b6a -> #d4bc8d
+        const r = (126 + straw * 94) * courseShadow;
+        const g = (101 + straw * 88) * courseShadow;
+        const b = (63 + straw * 76) * courseShadow;
+
+        // Dry natural matte straw roughness (0.86 - 0.98)
+        const rough = 222 + (1.0 - straw) * 28 + (1.0 - courseShadow) * 18;
+        // High tactile bump relief along vertical stalks & course overlaps
+        const bump =
+          78 +
+          fineStalk * 118 +
+          (microStrand - 0.5) * 52 +
+          courseEdgeRidge;
+
+        const idx = (y * size + x) * 4;
+        cImg.data[idx] = clampByte(r);
+        cImg.data[idx + 1] = clampByte(g);
+        cImg.data[idx + 2] = clampByte(b);
+        cImg.data[idx + 3] = 255;
+
+        const rv = clampByte(rough);
+        rImg.data[idx] = rv;
+        rImg.data[idx + 1] = rv;
+        rImg.data[idx + 2] = rv;
+        rImg.data[idx + 3] = 255;
+
+        const bv = clampByte(bump);
+        bImg.data[idx] = bv;
+        bImg.data[idx + 1] = bv;
+        bImg.data[idx + 2] = bv;
+        bImg.data[idx + 3] = 255;
+      }
+    }
+
+    cCtx.putImageData(cImg, 0, 0);
+    rCtx.putImageData(rImg, 0, 0);
+    bCtx.putImageData(bImg, 0, 0);
+  }
+
+  thatchStrawCache = {
+    map: finalizeTexture(colorCanvas, 5, 3, true),
+    roughnessMap: finalizeTexture(roughCanvas, 5, 3, false),
+    bumpMap: finalizeTexture(bumpCanvas, 5, 3, false),
+  };
+  return thatchStrawCache;
 }
 
 /**

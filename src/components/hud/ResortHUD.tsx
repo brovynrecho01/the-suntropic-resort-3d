@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowLeft, ArrowRight, Compass, Eye } from "lucide-react";
+import { ArrowLeft, ArrowRight, Bell, Compass, Eye } from "lucide-react";
 import {
   getVillaById,
   GRAND_PAVILION,
@@ -14,6 +14,7 @@ import { useResortStore } from "@/store/useResortStore";
 import { TopBar } from "./TopBar";
 import { TimeSlider } from "./TimeSlider";
 import { BookingDrawer } from "./BookingDrawer";
+import { ReceptionServiceDrawer } from "./ReceptionServiceDrawer";
 import { VillaMarkerOverlay } from "./VillaMarker3D";
 
 const SWISS_EASE: [number, number, number, number] = [0.22, 1, 0.36, 1];
@@ -43,6 +44,7 @@ export function ResortHUD() {
   const resetToAerial = useResortStore((s) => s.resetToAerial);
   const selectVilla = useResortStore((s) => s.selectVilla);
   const setBookingOpen = useResortStore((s) => s.setBookingOpen);
+  const openReceptionHub = useResortStore((s) => s.openReceptionHub);
 
   const selectedVilla = getVillaById(selectedVillaId);
   const isPavilion = selectedDestination === "grand-pavilion";
@@ -127,6 +129,15 @@ export function ResortHUD() {
 
                       <button
                         type="button"
+                        onClick={() => openReceptionHub("reservation")}
+                        className="group inline-flex items-center gap-1.5 pb-1 border-b border-current/75 hover:border-current font-semibold transition-colors cursor-pointer"
+                      >
+                        <Bell className="w-3.5 h-3.5 stroke-[1.75]" />
+                        <span>Layanan Resepsionis (4 Menu) →</span>
+                      </button>
+
+                      <button
+                        type="button"
                         onClick={() => selectVilla("horizon-pool")}
                         className="pb-1 border-b border-current/55 hover:border-current transition-colors cursor-pointer"
                       >
@@ -196,8 +207,25 @@ export function ResortHUD() {
                     <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-2 text-[10px] font-mono uppercase tracking-[0.16em]">
                       <button
                         type="button"
-                        onClick={exitSuitePov}
+                        onClick={() =>
+                          openReceptionHub(
+                            activeRoom === "restaurant"
+                              ? "restaurant"
+                              : activeRoom === "bar-kitchen"
+                                ? "restaurant"
+                                : "reservation"
+                          )
+                        }
                         className="inline-flex items-center gap-1.5 pb-0.5 border-b border-current font-semibold hover:opacity-75 transition-opacity cursor-pointer"
+                      >
+                        <Bell className="w-3 h-3 stroke-[1.75]" />
+                        <span>Buka Layanan Resepsionis →</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={exitSuitePov}
+                        className="inline-flex items-center gap-1.5 pb-0.5 border-b border-current/60 hover:border-current transition-colors cursor-pointer"
                       >
                         <ArrowLeft className="w-3 h-3 stroke-[1.75]" />
                         <span>Keluar ke Eksterior</span>
@@ -363,6 +391,9 @@ export function ResortHUD() {
 
       {/* On-Demand Editorial Booking Slide-Over / Mobile Bottom Sheet */}
       <BookingDrawer />
+
+      {/* Interactive 4-Service Receptionist Concierge Drawer / Bottom Sheet */}
+      <ReceptionServiceDrawer />
     </>
   );
 }

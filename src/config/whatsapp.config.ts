@@ -103,3 +103,109 @@ export function buildWhatsAppBookingUrl(
   const encodedText = encodeURIComponent(lines.join("\n"));
   return `https://wa.me/${WHATSAPP_CONFIG.phone}?text=${encodedText}`;
 }
+
+export interface ReceptionReservationPayload {
+  villa: VillaConfig;
+  checkIn: string;
+  checkOut: string;
+  nights: number;
+  guests: number;
+  guestName: string;
+  notes: string;
+}
+
+export function buildReceptionReservationUrl(
+  payload: ReceptionReservationPayload
+): string {
+  const { villa, checkIn, checkOut, nights, guests, guestName, notes } = payload;
+  const totalFormatted = formatIdr(villa.pricePerNightIdr * nights);
+  const lines = [
+    `Halo Resepsionis ${WHATSAPP_CONFIG.resortName}, saya ingin melakukan *Reservasi Unit Vila*:`,
+    `- Nama Tamu: ${guestName.trim() || "(Belum diisi)"}`,
+    `- Unit Pilihan: ${villa.code}. ${villa.name} (${villa.priceFormatted}/malam)`,
+    `- Check-in: ${formatDisplayDateId(checkIn)}`,
+    `- Check-out: ${formatDisplayDateId(checkOut)} (${nights} Malam)`,
+    `- Jumlah Tamu: ${guests} Dewasa`,
+    `- Estimasi Total: ${totalFormatted}`,
+    ...(notes.trim() ? [`- Catatan Khusus: ${notes.trim()}`] : []),
+    `Mohon konfirmasi ketersediaan unit tersebut. Terima kasih.`,
+  ];
+  return `https://wa.me/${WHATSAPP_CONFIG.phone}?text=${encodeURIComponent(lines.join("\n"))}`;
+}
+
+export interface RoomServicePayload {
+  villaName: string;
+  unitNumber: string;
+  services: string[];
+  requestedTime: string;
+  guestName: string;
+  notes: string;
+}
+
+export function buildRoomServiceUrl(payload: RoomServicePayload): string {
+  const { villaName, unitNumber, services, requestedTime, guestName, notes } =
+    payload;
+  const unitLabel = unitNumber.trim()
+    ? `${villaName} (No. ${unitNumber.trim()})`
+    : villaName;
+  const lines = [
+    `Halo Butler & Resepsionis ${WHATSAPP_CONFIG.resortName}, saya ingin memesan *Pelayanan Kamar (In-Villa Service)*:`,
+    `- Nama Tamu: ${guestName.trim() || "(Belum diisi)"}`,
+    `- Lokasi Vila: ${unitLabel}`,
+    `- Jenis Layanan: ${services.length > 0 ? services.join(", ") : "Pelayanan Umum"}`,
+    `- Waktu Permintaan: ${requestedTime}`,
+    ...(notes.trim() ? [`- Catatan Tambahan: ${notes.trim()}`] : []),
+    `Mohon dibantu penyiapannya. Terima kasih.`,
+  ];
+  return `https://wa.me/${WHATSAPP_CONFIG.phone}?text=${encodeURIComponent(lines.join("\n"))}`;
+}
+
+export interface RestaurantTablePayload {
+  zone: string;
+  date: string;
+  session: string;
+  seats: number;
+  guestName: string;
+  notes: string;
+}
+
+export function buildRestaurantTableUrl(
+  payload: RestaurantTablePayload
+): string {
+  const { zone, date, session, seats, guestName, notes } = payload;
+  const lines = [
+    `Halo Host Restoran Paviliun Utama ${WHATSAPP_CONFIG.resortName}, saya ingin *Reservasi Meja Restoran*:`,
+    `- Nama Tamu: ${guestName.trim() || "(Belum diisi)"}`,
+    `- Zona Meja: ${zone}`,
+    `- Tanggal: ${formatDisplayDateId(date)}`,
+    `- Sesi Waktu: ${session}`,
+    `- Jumlah Kursi: ${seats} Orang`,
+    ...(notes.trim() ? [`- Permintaan Khusus: ${notes.trim()}`] : []),
+    `Mohon konfirmasi ketersediaan meja di Paviliun Utama. Terima kasih.`,
+  ];
+  return `https://wa.me/${WHATSAPP_CONFIG.phone}?text=${encodeURIComponent(lines.join("\n"))}`;
+}
+
+export interface ConciergeInquiryPayload {
+  topic: string;
+  guestName: string;
+  message: string;
+}
+
+export function buildConciergeInquiryUrl(
+  payload: ConciergeInquiryPayload
+): string {
+  const { topic, guestName, message } = payload;
+  const lines = [
+    `Halo Concierge ${WHATSAPP_CONFIG.resortName}, saya memerlukan *Bantuan Informasi Resort*:`,
+    `- Nama: ${guestName.trim() || "(Belum diisi)"}`,
+    `- Topik: ${topic}`,
+    ...(message.trim()
+      ? [`- Pertanyaan / Pesan: ${message.trim()}`]
+      : [
+          `- Mohon informasi lebih lanjut mengenai layanan ${topic} di Labuan Bajo.`,
+        ]),
+    `Terima kasih.`,
+  ];
+  return `https://wa.me/${WHATSAPP_CONFIG.phone}?text=${encodeURIComponent(lines.join("\n"))}`;
+}
