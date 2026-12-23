@@ -18,7 +18,7 @@ import {
   calculateNights,
   getOffsetDateString,
 } from "@/config/whatsapp.config";
-import { detectQualityTier, type QualityTier } from "@/lib/gpuDetector";
+import type { QualityTier } from "@/lib/gpuDetector";
 
 export type HudTheme = "dark" | "light";
 export type ViewMode = "aerial" | "exterior" | "pov";
@@ -73,8 +73,7 @@ interface ResortState {
 const INITIAL_TIME = 0.48;
 const DEFAULT_CHECK_IN = getOffsetDateString(1);
 const DEFAULT_CHECK_OUT = getOffsetDateString(4);
-const INITIAL_QUALITY_TIER: QualityTier =
-  typeof window !== "undefined" ? detectQualityTier() : "high";
+const INITIAL_QUALITY_TIER: QualityTier = "high";
 
 export const useResortStore = create<ResortState>((set, get) => ({
   timeProgress: INITIAL_TIME,
@@ -236,27 +235,16 @@ export const useResortStore = create<ResortState>((set, get) => ({
     }
   },
 
-  setQualityTier: (tier: QualityTier) => {
-    if (get().qualityTier !== tier) {
-      set({ qualityTier: tier });
-    }
+  setQualityTier: (_tier: QualityTier) => {
+    set({ qualityTier: "high" });
   },
 
   downgradeQualityTier: () => {
-    const current = get().qualityTier;
-    if (current === "high") {
-      set({ qualityTier: "medium" });
-    } else if (current === "medium") {
-      set({ qualityTier: "low" });
-    }
+    // Locked to full Phase 9 'high' quality (no auto-downgrade)
   },
 
   upgradeQualityTier: () => {
-    const current = get().qualityTier;
-    const ceiling = detectQualityTier();
-    if (current === "low" && (ceiling === "medium" || ceiling === "high")) {
-      set({ qualityTier: "medium" });
-    } else if (current === "medium" && ceiling === "high") {
+    if (get().qualityTier !== "high") {
       set({ qualityTier: "high" });
     }
   },

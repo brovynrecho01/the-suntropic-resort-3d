@@ -215,6 +215,10 @@ export function HorizonPoolVilla({
           <Subtraction position={[1.75, -0.02, -2.05]}>
             <boxGeometry args={[4.45, 2.82, 2.42]} />
           </Subtraction>
+          {/* WIDE INTERIOR CONNECTING PORTAL between Living Lounge & Master Bedroom (1.65m wide x 2.38m high) */}
+          <Subtraction position={[-0.5, -0.24, -1.78]}>
+            <boxGeometry args={[0.85, 2.38, 1.65]} />
+          </Subtraction>
           {/* Panoramic South Window Opening under Pergola */}
           <Subtraction position={[-2.2, -0.04, 0.92]}>
             <boxGeometry args={[3.35, 2.76, 0.55]} />
@@ -302,6 +306,33 @@ export function HorizonPoolVilla({
           side={THREE.DoubleSide}
         />
       </mesh>
+
+      {/* Solid Teak Architectural Portal Trim & Open Sliding Screen between Living Lounge and Master Bedroom */}
+      <group name="LoungeToBedroomPortal" position={[-0.5, 0, -1.78]}>
+        {/* North & South Teak Portal Jambs */}
+        <mesh position={[0, 1.2, -0.82]} castShadow renderOrder={2}>
+          <boxGeometry args={[0.26, 2.4, 0.08]} />
+          <meshStandardMaterial map={teak?.map ?? null} color="#7c5230" roughness={0.52} />
+        </mesh>
+        <mesh position={[0, 1.2, 0.82]} castShadow renderOrder={2}>
+          <boxGeometry args={[0.26, 2.4, 0.08]} />
+          <meshStandardMaterial map={teak?.map ?? null} color="#7c5230" roughness={0.52} />
+        </mesh>
+        {/* Top Teak Portal Header Lintel */}
+        <mesh position={[0, 2.42, 0]} castShadow renderOrder={2}>
+          <boxGeometry args={[0.28, 0.09, 1.72]} />
+          <meshStandardMaterial map={teak?.map ?? null} color="#7c5230" roughness={0.52} />
+        </mesh>
+        {/* Open Sliding Teak-Slat Screen pushed cleanly against North cheek (leaving full 1.5m walkway clear!) */}
+        <group position={[0.16, 1.18, -1.06]}>
+          {[-0.24, -0.12, 0, 0.12, 0.24].map((sz) => (
+            <mesh key={sz} position={[0, 0, sz]} castShadow renderOrder={2}>
+              <boxGeometry args={[0.04, 2.34, 0.065]} />
+              <meshStandardMaterial map={teak?.map ?? null} color="#8c5f38" roughness={0.56} />
+            </mesh>
+          ))}
+        </group>
+      </group>
 
       {/* Privacy Solid Teak Main Entrance Door framed into the South Pergola Arrival Wall */}
       <VillaEntranceDoor

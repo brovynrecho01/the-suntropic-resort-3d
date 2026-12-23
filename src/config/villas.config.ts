@@ -167,7 +167,7 @@ export const VILLAS: VillaConfig[] = [
     features: [
       "Jaring santai terapung di atas laguna",
       "Tangga baja brushed steel langsung ke laut",
-      "Kamar mandi batu alam & rain shower kaca",
+      "Kamar mandi privat batu alam & bak rendam travertine",
     ],
     cameraDesktop: {
       position: [-27.4, 5.8, 8.8],
@@ -179,18 +179,18 @@ export const VILLAS: VillaConfig[] = [
     },
     povRooms: {
       bedroom: {
-        position: [-17.65, 2.8, -3.75],
-        lookAt: [-18.35, 2.3, -5.35],
+        position: [-16.45, 2.8, -3.95],
+        lookAt: [-18.0, 2.28, -5.25],
         label: "Kamar Tidur",
       },
       living: {
-        position: [-18.35, 2.8, -3.65],
-        lookAt: [-19.4, 2.25, -4.0],
+        position: [-16.25, 2.8, -3.5],
+        lookAt: [-18.4, 2.18, -3.6],
         label: "Ruang Santai",
       },
       bathroom: {
-        position: [-16.58, 2.8, -3.85],
-        lookAt: [-15.8, 2.52, -5.15],
+        position: [-19.25, 2.8, -3.95],
+        lookAt: [-20.15, 2.35, -5.35],
         label: "Kamar Mandi",
       },
       terrace: {
@@ -231,18 +231,18 @@ export const VILLAS: VillaConfig[] = [
     },
     povRooms: {
       bedroom: {
-        position: [0.65, 2.8, -14.95],
-        lookAt: [0.65, 2.32, -16.6],
+        position: [1.04, 2.8, -14.98],
+        lookAt: [0.55, 2.32, -16.45],
         label: "Kamar Tidur",
       },
       living: {
-        position: [-2.25, 2.8, -13.55],
-        lookAt: [-2.25, 2.3, -16.1],
+        position: [-2.15, 2.8, -13.65],
+        lookAt: [-0.65, 2.32, -15.75],
         label: "Ruang Santai",
       },
       bathroom: {
-        position: [2.68, 2.8, -15.55],
-        lookAt: [3.48, 2.45, -16.2],
+        position: [2.76, 2.8, -15.55],
+        lookAt: [3.65, 2.42, -16.15],
         label: "Kamar Mandi",
       },
       terrace: {
@@ -283,18 +283,18 @@ export const VILLAS: VillaConfig[] = [
     },
     povRooms: {
       bedroom: {
-        position: [21.15, 6.02, -5.55],
-        lookAt: [21.15, 5.55, -7.65],
+        position: [22.68, 6.02, -8.02],
+        lookAt: [20.6, 5.45, -6.1],
         label: "Kamar Tidur",
       },
       living: {
-        position: [20.55, 2.8, -5.05],
-        lookAt: [20.55, 2.35, -7.7],
+        position: [20.45, 2.8, -4.95],
+        lookAt: [20.85, 2.95, -8.15],
         label: "Ruang Santai",
       },
       bathroom: {
-        position: [22.35, 6.02, -6.85],
-        lookAt: [23.25, 5.65, -7.35],
+        position: [22.42, 6.02, -6.95],
+        lookAt: [23.35, 5.58, -5.95],
         label: "Kamar Mandi",
       },
       terrace: {

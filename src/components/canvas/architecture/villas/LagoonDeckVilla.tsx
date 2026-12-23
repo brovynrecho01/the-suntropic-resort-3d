@@ -138,8 +138,8 @@ export function LagoonDeckVilla({
     const mats: THREE.Matrix4[] = [];
     const dummy = new THREE.Object3D();
 
-    // South oceanfront glass wall mullions (at z = 0.88, spanning x: -1.68 -> +2.42)
-    for (const x of [-1.68, -0.32, 1.05, 2.42]) {
+    // South oceanfront glass wall mullions (at z = 0.88, spanning x: -2.46 -> +2.42)
+    for (const x of [-2.46, -0.88, 0.22, 1.32, 2.42]) {
       dummy.position.set(x, 1.42, 0.88);
       dummy.rotation.set(0, 0, 0);
       dummy.scale.set(0.06, 2.74, 0.08);
@@ -148,14 +148,14 @@ export function LagoonDeckVilla({
     }
     // Horizontal top & bottom south rails
     for (const y of [0.06, 2.78]) {
-      dummy.position.set(0.37, y, 0.88);
-      dummy.scale.set(4.16, 0.07, 0.09);
+      dummy.position.set(-0.02, y, 0.88);
+      dummy.scale.set(4.94, 0.07, 0.09);
       dummy.updateMatrix();
       mats.push(dummy.matrix.clone());
     }
-    // West glass wall mullions (at x = -1.86, spanning z: -2.05 -> +0.88)
-    for (const z of [-2.0, -0.56, 0.84]) {
-      dummy.position.set(-1.86, 1.42, z);
+    // South-West scenic bathroom window mullions (at x = -2.56, spanning z: -0.35 -> +0.88)
+    for (const z of [-0.32, 0.28, 0.84]) {
+      dummy.position.set(-2.56, 1.42, z);
       dummy.scale.set(0.08, 2.74, 0.06);
       dummy.updateMatrix();
       mats.push(dummy.matrix.clone());
@@ -210,9 +210,9 @@ export function LagoonDeckVilla({
       rotation={[0, rotationY, 0]}
       {...interaction}
     >
-      {/* CSG Board-Formed Concrete Pavilion Shell (DoubleSide + frustumCulled=false for 360 POV) */}
+      {/* CSG Board-Formed Concrete Pavilion Shell (5.5m wide: West Private Bath + Center Bedroom + East Clear Foyer) */}
       <mesh
-        position={[0.45, 1.46, -0.78]}
+        position={[0.1, 1.46, -0.78]}
         castShadow
         receiveShadow
         frustumCulled={false}
@@ -220,23 +220,23 @@ export function LagoonDeckVilla({
       >
         <Geometry>
           <Base>
-            <boxGeometry args={[4.8, 2.92, 3.55]} />
+            <boxGeometry args={[5.5, 2.92, 3.55]} />
           </Base>
-          {/* Hollow interior volume */}
+          {/* Hollow interior volume (X: -2.40 -> +2.60, Z: -2.32 -> +0.76) */}
           <Subtraction position={[0, -0.02, 0]}>
-            <boxGeometry args={[4.3, 2.74, 3.08]} />
+            <boxGeometry args={[5.0, 2.74, 3.08]} />
           </Subtraction>
-          {/* Panoramic South oceanfront glass opening */}
+          {/* Panoramic South oceanfront sliding glass opening */}
           <Subtraction position={[-0.08, -0.02, 1.65]}>
-            <boxGeometry args={[4.1, 2.72, 0.55]} />
+            <boxGeometry args={[4.85, 2.72, 0.55]} />
           </Subtraction>
-          {/* Panoramic West sunset glass opening */}
-          <Subtraction position={[-2.28, -0.02, 0.2]}>
-            <boxGeometry args={[0.55, 2.72, 2.95]} />
+          {/* South-West scenic bathroom bay window (keeps West rear solid behind toilet/vanity) */}
+          <Subtraction position={[-2.62, -0.02, 1.02]}>
+            <boxGeometry args={[0.55, 2.72, 1.28]} />
           </Subtraction>
-          {/* East pier entry doorway */}
-          <Subtraction position={[2.28, -0.2, 0.65]}>
-            <boxGeometry args={[0.55, 2.35, 1.15]} />
+          {/* East pier entry doorway (opens into dedicated clear Entry Foyer, far from bathroom) */}
+          <Subtraction position={[2.62, -0.2, 0.65]}>
+            <boxGeometry args={[0.55, 2.38, 1.18]} />
           </Subtraction>
         </Geometry>
         <meshStandardMaterial
@@ -251,12 +251,49 @@ export function LagoonDeckVilla({
         />
       </mesh>
 
+      {/* Solid Interior Partition Wall separating West Private En-Suite Bathroom from Center Bedroom (with 1.0m pocket doorway) */}
+      <group name="LagoonBathroomPartition">
+        {/* Rear Solid Wall Segment (Z: -2.32 -> -0.28) */}
+        <mesh position={[-0.88, 1.42, -1.3]} castShadow receiveShadow frustumCulled={false} renderOrder={2}>
+          <boxGeometry args={[0.14, 2.74, 2.04]} />
+          <meshStandardMaterial
+            map={concrete?.map ?? null}
+            color="#e3ddd3"
+            roughness={0.85}
+            side={THREE.DoubleSide}
+          />
+        </mesh>
+        {/* Upper Doorway Header Lintel above 1.0m Bathroom Doorway (Z: -0.28 -> +0.76, Y: 2.36 -> 2.78) */}
+        <mesh position={[-0.88, 2.57, 0.24]} castShadow receiveShadow frustumCulled={false} renderOrder={2}>
+          <boxGeometry args={[0.14, 0.42, 1.04]} />
+          <meshStandardMaterial
+            map={concrete?.map ?? null}
+            color="#e3ddd3"
+            roughness={0.85}
+            side={THREE.DoubleSide}
+          />
+        </mesh>
+        {/* Solid Teak Pocket Door Jamb Trim & Open Sliding Slatted Door Panel */}
+        <mesh position={[-0.88, 1.18, -0.26]} renderOrder={2}>
+          <boxGeometry args={[0.17, 2.36, 0.06]} />
+          <meshStandardMaterial map={teak?.map ?? null} color="#7c5230" roughness={0.55} />
+        </mesh>
+        <mesh position={[-0.88, 2.36, 0.24]} renderOrder={2}>
+          <boxGeometry args={[0.17, 0.06, 1.04]} />
+          <meshStandardMaterial map={teak?.map ?? null} color="#7c5230" roughness={0.55} />
+        </mesh>
+        <mesh position={[-0.78, 1.18, -0.78]} castShadow renderOrder={2}>
+          <boxGeometry args={[0.045, 2.32, 0.92]} />
+          <meshStandardMaterial map={teak?.map ?? null} color="#8c5f38" roughness={0.58} />
+        </mesh>
+      </group>
+
       {/* Cantilevered Brutalist Concrete Roof Slab */}
       <RoundedBox
-        args={[6.15, 0.28, 4.65]}
+        args={[6.85, 0.28, 4.65]}
         radius={0.03}
         smoothness={2}
-        position={[0.35, 3.04, -0.58]}
+        position={[0.02, 3.04, -0.58]}
         castShadow
         receiveShadow
         frustumCulled={false}
@@ -275,8 +312,8 @@ export function LagoonDeckVilla({
       </RoundedBox>
 
       {/* Warm Teak Underside Ceiling Soffit */}
-      <mesh position={[0.35, 2.88, -0.58]} receiveShadow frustumCulled={false} renderOrder={2}>
-        <boxGeometry args={[5.75, 0.05, 4.25]} />
+      <mesh position={[0.02, 2.88, -0.58]} receiveShadow frustumCulled={false} renderOrder={2}>
+        <boxGeometry args={[6.45, 0.05, 4.25]} />
         <meshStandardMaterial
           map={teak?.map ?? null}
           roughnessMap={teak?.roughnessMap ?? null}
@@ -288,8 +325,8 @@ export function LagoonDeckVilla({
       </mesh>
 
       {/* Recessed Linear Architectural Cove Light Strip */}
-      <mesh position={[0.45, 2.83, -0.78]} frustumCulled={false} renderOrder={2}>
-        <boxGeometry args={[3.9, 0.04, 2.65]} />
+      <mesh position={[0.1, 2.83, -0.78]} frustumCulled={false} renderOrder={2}>
+        <boxGeometry args={[4.6, 0.04, 2.65]} />
         <meshStandardMaterial
           ref={coveLightMatRef}
           color="#fff4de"
@@ -302,8 +339,8 @@ export function LagoonDeckVilla({
       </mesh>
 
       {/* Warm Interior Back Feature Wall */}
-      <mesh position={[0.45, 1.4, -2.28]} receiveShadow frustumCulled={false} renderOrder={2}>
-        <boxGeometry args={[4.2, 2.65, 0.08]} />
+      <mesh position={[0.1, 1.4, -2.28]} receiveShadow frustumCulled={false} renderOrder={2}>
+        <boxGeometry args={[4.92, 2.65, 0.08]} />
         <meshStandardMaterial
           ref={interiorWallMatRef}
           map={teak?.map ?? null}
@@ -315,7 +352,7 @@ export function LagoonDeckVilla({
         />
       </mesh>
 
-      {/* Privacy Solid Teak Main Entrance Door sealing the East Jetty Entry Cutout */}
+      {/* Privacy Solid Teak Main Entrance Door sealing the East Jetty Entry Cutout (clear Entry Foyer inside) */}
       <VillaEntranceDoor
         position={[2.725, 0, -0.13]}
         rotationY={Math.PI * 0.5}
@@ -324,7 +361,39 @@ export function LagoonDeckVilla({
         sconceSide={1}
       />
 
-      {/* Complete Modular Suite Interior (Hero always full; clones full on 'high', smart LOD culled on 'low'/'medium') */}
+      {/* Welcoming Entry Foyer Teak Console Bench & Decorative Wall Mirror along East Wall North of Main Door */}
+      <group
+        name="EntryFoyerConsole"
+        position={[2.38, 0, -1.16]}
+        rotation={[0, -Math.PI * 0.5, 0]}
+      >
+        <mesh position={[0, 0.42, 0]} castShadow receiveShadow renderOrder={2}>
+          <boxGeometry args={[0.78, 0.07, 0.34]} />
+          <meshStandardMaterial map={teak?.map ?? null} color="#8a5b34" roughness={0.54} />
+        </mesh>
+        {[-0.31, 0.31].map((lx) => (
+          <mesh key={lx} position={[lx, 0.21, 0]} castShadow renderOrder={2}>
+            <boxGeometry args={[0.045, 0.42, 0.28]} />
+            <meshStandardMaterial color="#25282d" roughness={0.45} metalness={0.7} />
+          </mesh>
+        ))}
+        {/* Sculpted Ceramic Welcome Vessel on Console */}
+        <mesh position={[-0.18, 0.57, 0]} castShadow renderOrder={2}>
+          <cylinderGeometry args={[0.055, 0.085, 0.24, 14]} />
+          <meshStandardMaterial color="#e6dfd2" roughness={0.68} />
+        </mesh>
+        {/* Framed Brushed-Brass Circular Foyer Wall Mirror */}
+        <mesh position={[0, 1.48, -0.17]} renderOrder={2}>
+          <torusGeometry args={[0.3, 0.018, 10, 28]} />
+          <meshStandardMaterial color="#c8a258" roughness={0.25} metalness={0.88} />
+        </mesh>
+        <mesh position={[0, 1.48, -0.175]} renderOrder={2}>
+          <circleGeometry args={[0.29, 28]} />
+          <meshStandardMaterial color="#d8e3e8" metalness={0.94} roughness={0.06} />
+        </mesh>
+      </group>
+
+      {/* Complete Modular Suite Interior (Hero & Clones full Phase 9 quality) */}
       {renderInterior && (
         <VillaInterior tier="lagoon" isClusterClone={isClusterClone} />
       )}
@@ -340,9 +409,9 @@ export function LagoonDeckVilla({
         <meshStandardMaterial color="#2a2623" roughness={0.38} metalness={0.68} />
       </instancedMesh>
 
-      {/* South & West Clear Architectural Glazing */}
-      <mesh position={[0.37, 1.42, 0.88]} renderOrder={3}>
-        <boxGeometry args={[4.08, 2.68, 0.03]} />
+      {/* South & South-West Clear Architectural Glazing */}
+      <mesh position={[-0.02, 1.42, 0.88]} renderOrder={3}>
+        <boxGeometry args={[4.86, 2.68, 0.03]} />
         <meshPhysicalMaterial
           color="#d8f2f7"
           transparent
@@ -353,8 +422,8 @@ export function LagoonDeckVilla({
           depthWrite={false}
         />
       </mesh>
-      <mesh position={[-1.86, 1.42, -0.58]} renderOrder={3}>
-        <boxGeometry args={[0.03, 2.68, 2.86]} />
+      <mesh position={[-2.56, 1.42, 0.25]} renderOrder={3}>
+        <boxGeometry args={[0.03, 2.68, 1.22]} />
         <meshPhysicalMaterial
           color="#d8f2f7"
           transparent

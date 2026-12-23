@@ -9,6 +9,7 @@ import { createAtmosphereState, sampleAtmosphere } from "@/lib/atmosphere";
 import {
   getConcreteTextures,
   getLinenTextures,
+  getNaturalTeakRichTextures,
   getTeakTextures,
 } from "@/lib/proceduralTextures";
 import { useResortStore } from "@/store/useResortStore";
@@ -47,6 +48,9 @@ export function CoralPavilionVilla({
   const renderPointLight = !isClusterClone || qualityTier === "high";
 
   const stairTreadsRef = useRef<THREE.InstancedMesh | null>(null);
+  const interiorTreadsRef = useRef<THREE.InstancedMesh | null>(null);
+  const interiorStepLedsRef = useRef<THREE.InstancedMesh | null>(null);
+  const interiorStepLedMatRef = useRef<THREE.MeshStandardMaterial | null>(null);
   const mullionsRef = useRef<THREE.InstancedMesh | null>(null);
   const flamesRef = useRef<THREE.InstancedMesh | null>(null);
   const sparksRef = useRef<THREE.InstancedMesh | null>(null);
@@ -71,12 +75,16 @@ export function CoralPavilionVilla({
     () => (typeof document !== "undefined" ? getTeakTextures() : null),
     []
   );
+  const richTeak = useMemo(
+    () => (typeof document !== "undefined" ? getNaturalTeakRichTextures() : null),
+    []
+  );
   const linen = useMemo(
     () => (typeof document !== "undefined" ? getLinenTextures() : null),
     []
   );
 
-  // 1. Floating Cantilever Staircase (12 weathered-teak treads ascending from y=0.22 to y=3.08)
+  // 1a. Exterior Floating Cantilever Staircase (12 weathered-teak treads ascending from y=0.22 to y=3.08)
   const stairMatrices = useMemo(() => {
     const mats: THREE.Matrix4[] = [];
     const dummy = new THREE.Object3D();
@@ -93,6 +101,32 @@ export function CoralPavilionVilla({
       mats.push(dummy.matrix.clone());
     }
     return mats;
+  }, []);
+
+  // 1b. Interior Architectural Floating Staircase (Floor 1 <-> Floor 2 along North backlit wall at z = -2.15, ascending West -> East)
+  const { interiorTreadMats, interiorStepLedMats } = useMemo(() => {
+    const tMats: THREE.Matrix4[] = [];
+    const lMats: THREE.Matrix4[] = [];
+    const dummy = new THREE.Object3D();
+    const steps = 13;
+
+    for (let i = 0; i < steps; i++) {
+      const t = (i + 1) / (steps + 1);
+      const x = -0.5 + t * 2.92;
+      const y = t * 3.25;
+      dummy.position.set(x, y, -2.15);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(0.26, 0.075, 0.92);
+      dummy.updateMatrix();
+      tMats.push(dummy.matrix.clone());
+
+      // Warm under-tread step cove LED strip on every step
+      dummy.position.set(x - 0.09, y - 0.044, -2.15);
+      dummy.scale.set(0.024, 0.016, 0.82);
+      dummy.updateMatrix();
+      lMats.push(dummy.matrix.clone());
+    }
+    return { interiorTreadMats: tMats, interiorStepLedMats: lMats };
   }, []);
 
   // 2. Bronze glazing mullions for Ground + Upper split-level suites (1 InstancedMesh)
@@ -137,11 +171,23 @@ export function CoralPavilionVilla({
       stairMatrices.forEach((m, i) => stairTreadsRef.current!.setMatrixAt(i, m));
       stairTreadsRef.current.instanceMatrix.needsUpdate = true;
     }
+    if (interiorTreadsRef.current) {
+      interiorTreadMats.forEach((m, i) =>
+        interiorTreadsRef.current!.setMatrixAt(i, m)
+      );
+      interiorTreadsRef.current.instanceMatrix.needsUpdate = true;
+    }
+    if (interiorStepLedsRef.current) {
+      interiorStepLedMats.forEach((m, i) =>
+        interiorStepLedsRef.current!.setMatrixAt(i, m)
+      );
+      interiorStepLedsRef.current.instanceMatrix.needsUpdate = true;
+    }
     if (mullionsRef.current) {
       mullionMatrices.forEach((m, i) => mullionsRef.current!.setMatrixAt(i, m));
       mullionsRef.current.instanceMatrix.needsUpdate = true;
     }
-  }, [stairMatrices, mullionMatrices]);
+  }, [stairMatrices, interiorTreadMats, interiorStepLedMats, mullionMatrices]);
 
   // Transient 60 FPS Dusk/Night interior glow + animated rooftop firepit flames & embers
   useFrame((state) => {
@@ -159,6 +205,9 @@ export function CoralPavilionVilla({
     }
     if (coveLightMatRef.current) {
       coveLightMatRef.current.emissiveIntensity = warmth * 3.3;
+    }
+    if (interiorStepLedMatRef.current) {
+      interiorStepLedMatRef.current.emissiveIntensity = warmth * 2.8;
     }
     if (groundLightRef.current) {
       groundLightRef.current.intensity = warmth * 18.0;
@@ -287,17 +336,23 @@ export function CoralPavilionVilla({
         />
       </mesh>
 
-      {/* Level 2 Floor Slab / Level 1 Cantilevered Overhang */}
-      <RoundedBox
-        args={[7.4, 0.26, 5.65]}
-        radius={0.03}
-        smoothness={2}
+      {/* Level 2 Floor Slab / Level 1 Cantilevered Overhang WITH TRUE OPEN CSG STAIRWELL VOID */}
+      <mesh
         position={[0.22, 3.12, -0.68]}
         castShadow
         receiveShadow
         frustumCulled={false}
         renderOrder={2}
       >
+        <Geometry>
+          <Base>
+            <boxGeometry args={[7.4, 0.26, 5.65]} />
+          </Base>
+          {/* Open interior stairwell cutout along North wall (villa-local X: -0.04 -> +2.42, Z: -2.64 -> -1.66) */}
+          <Subtraction position={[0.97, 0, -1.47]}>
+            <boxGeometry args={[2.46, 0.45, 0.98]} />
+          </Subtraction>
+        </Geometry>
         <meshStandardMaterial
           map={concrete?.map ?? null}
           roughnessMap={concrete?.roughnessMap ?? null}
@@ -308,15 +363,22 @@ export function CoralPavilionVilla({
           metalness={0.02}
           side={THREE.DoubleSide}
         />
-      </RoundedBox>
+      </mesh>
 
-      {/* Level 1 Warm Teak Underside Ceiling Soffit & Cove Strip */}
+      {/* Level 1 Warm Teak Underside Ceiling Soffit WITH MATCHING OPEN STAIRWELL VOID */}
       <mesh position={[0.22, 2.97, -0.68]} receiveShadow frustumCulled={false} renderOrder={2}>
-        <boxGeometry args={[7.0, 0.05, 5.25]} />
+        <Geometry>
+          <Base>
+            <boxGeometry args={[7.0, 0.05, 5.25]} />
+          </Base>
+          <Subtraction position={[0.97, 0, -1.47]}>
+            <boxGeometry args={[2.46, 0.2, 0.98]} />
+          </Subtraction>
+        </Geometry>
         <meshStandardMaterial map={teak?.map ?? null} color="#c89b6e" roughness={0.78} side={THREE.DoubleSide} />
       </mesh>
-      <mesh position={[0.65, 2.92, -0.78]} frustumCulled={false} renderOrder={2}>
-        <boxGeometry args={[4.8, 0.04, 0.14]} />
+      <mesh position={[1.95, 2.92, -0.78]} frustumCulled={false} renderOrder={2}>
+        <boxGeometry args={[2.1, 0.04, 0.14]} />
         <meshStandardMaterial
           ref={coveLightMatRef}
           color="#fff4de"
@@ -326,6 +388,105 @@ export function CoralPavilionVilla({
           toneMapped={false}
         />
       </mesh>
+
+      {/* ==================== INTERIOR FLOATING STAIRCASE (FLOOR 1 <-> FLOOR 2) ==================== */}
+      <group name="InteriorStaircase">
+        {/* Dual Structural Matte-Black Steel Stringers (ascending West -> East along North wall z = -2.15) */}
+        {[-2.44, -1.86].map((sz) => (
+          <mesh
+            key={sz}
+            position={[0.96, 1.56, sz]}
+            rotation={[0, 0, 0.84]}
+            castShadow
+            renderOrder={2}
+          >
+            <boxGeometry args={[4.38, 0.15, 0.075]} />
+            <meshStandardMaterial color="#1c1f24" roughness={0.35} metalness={0.7} />
+          </mesh>
+        ))}
+
+        {/* 13 Thick Solid Indonesian Teak Floating Treads (InstancedMesh) */}
+        <instancedMesh
+          ref={interiorTreadsRef}
+          args={[undefined, undefined, interiorTreadMats.length]}
+          castShadow
+          receiveShadow
+          frustumCulled={false}
+          renderOrder={2}
+        >
+          <boxGeometry args={[1, 1, 1]} />
+          <meshPhysicalMaterial
+            map={richTeak?.map ?? null}
+            roughnessMap={richTeak?.roughnessMap ?? null}
+            bumpMap={richTeak?.bumpMap ?? null}
+            bumpScale={0.02}
+            roughness={0.44}
+            clearcoat={0.12}
+          />
+        </instancedMesh>
+
+        {/* Warm Under-Tread Step Cove LED Accents (Transient Dusk/Night glow) */}
+        <instancedMesh
+          ref={interiorStepLedsRef}
+          args={[undefined, undefined, interiorStepLedMats.length]}
+          frustumCulled={false}
+          renderOrder={2}
+        >
+          <boxGeometry args={[1, 1, 1]} />
+          <meshStandardMaterial
+            ref={interiorStepLedMatRef}
+            color="#fff4de"
+            emissive="#ffae52"
+            emissiveIntensity={0}
+            toneMapped={false}
+          />
+        </instancedMesh>
+
+        {/* Ascending Warm Teak Handrail & Slim Matte-Black Steel Balusters on Open South Side (z = -1.68) */}
+        <mesh
+          position={[0.96, 2.46, -1.68]}
+          rotation={[0, 0, 0.84]}
+          castShadow
+          renderOrder={2}
+        >
+          <boxGeometry args={[4.42, 0.055, 0.055]} />
+          <meshPhysicalMaterial map={richTeak?.map ?? null} roughness={0.44} clearcoat={0.1} />
+        </mesh>
+        {[0.14, 0.34, 0.54, 0.74, 0.92].map((t) => {
+          const bx = -0.5 + t * 2.92;
+          const by = t * 3.25 + 0.45;
+          return (
+            <mesh key={t} position={[bx, by, -1.68]} castShadow renderOrder={2}>
+              <cylinderGeometry args={[0.012, 0.012, 0.92, 8]} />
+              <meshStandardMaterial color="#1c1f24" roughness={0.35} metalness={0.78} />
+            </mesh>
+          );
+        })}
+
+        {/* Level 2 Open Stairwell Safety Guardrail (wraps South & West edges of the Floor 2 void) */}
+        {/* South Void Guardrail Top Teak Cap & Balusters (z = -1.64, x: -0.04 -> +2.44) */}
+        <mesh position={[1.2, 4.22, -1.64]} castShadow renderOrder={2}>
+          <boxGeometry args={[2.52, 0.055, 0.055]} />
+          <meshPhysicalMaterial map={richTeak?.map ?? null} roughness={0.44} clearcoat={0.1} />
+        </mesh>
+        {[-0.02, 0.58, 1.18, 1.8, 2.42].map((gx) => (
+          <mesh key={gx} position={[gx, 3.74, -1.64]} castShadow renderOrder={2}>
+            <cylinderGeometry args={[0.013, 0.013, 0.96, 8]} />
+            <meshStandardMaterial color="#1c1f24" roughness={0.35} metalness={0.78} />
+          </mesh>
+        ))}
+        {/* West Void Safety Return Cap & Balusters (x = -0.04, z: -2.62 -> -1.64) */}
+        <mesh position={[-0.04, 4.22, -2.13]} castShadow renderOrder={2}>
+          <boxGeometry args={[0.055, 0.055, 1.02]} />
+          <meshPhysicalMaterial map={richTeak?.map ?? null} roughness={0.44} clearcoat={0.1} />
+        </mesh>
+        {[-2.58, -2.12].map((gz) => (
+          <mesh key={gz} position={[-0.04, 3.74, gz]} castShadow renderOrder={2}>
+            <cylinderGeometry args={[0.013, 0.013, 0.96, 8]} />
+            <meshStandardMaterial color="#1c1f24" roughness={0.35} metalness={0.78} />
+          </mesh>
+        ))}
+      </group>
 
       {/* ==================== LEVEL 2: SPLIT-LEVEL MASTER SUITE ==================== */}
       <mesh
@@ -530,9 +691,9 @@ export function CoralPavilionVilla({
 
       {/* ==================== SIGNATURE #2: ROOFTOP STARGAZING DECK & SUNKEN FIREPIT ==================== */}
       <group name="RooftopStargazingDeck">
-        {/* Teak Rooftop Stargazing Terrace Overlay */}
-        <mesh position={[-1.75, 3.26, -0.68]} receiveShadow renderOrder={2}>
-          <boxGeometry args={[3.35, 0.04, 5.1]} />
+        {/* Teak Rooftop Stargazing Terrace Overlay (trimmed flush to West Level 2 glass line at x = -0.24) */}
+        <mesh position={[-1.83, 3.26, -0.68]} receiveShadow renderOrder={2}>
+          <boxGeometry args={[3.18, 0.04, 5.1]} />
           <meshStandardMaterial map={teak?.map ?? null} color="#d6b289" roughness={0.82} />
         </mesh>
 

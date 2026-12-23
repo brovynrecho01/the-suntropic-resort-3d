@@ -139,7 +139,6 @@ interface SkyMeshLike extends THREE.Mesh {
 
 export function AtmosphereController() {
   const { scene, gl, camera } = useThree();
-  const qualityTier = useResortStore((s) => s.qualityTier);
 
   const skyRef = useRef<SkyMeshLike | null>(null);
   const skyDomeMatRef = useRef<THREE.ShaderMaterial | null>(null);
@@ -410,13 +409,13 @@ export function AtmosphereController() {
         />
       </mesh>
 
-      {/* Primary Solar / Lunar Shadow-Casting Key Light (tiered shadow map for 60 FPS mobile / crisp 2048 desktop) */}
+      {/* Primary Solar / Lunar Shadow-Casting Key Light (Full Phase 9 2048x2048 crisp shadows) */}
       <directionalLight
         ref={keyLightRef}
-        castShadow={qualityTier !== "low"}
+        castShadow
         position={[32, 68, -32]}
         intensity={2.8}
-        shadow-mapSize={qualityTier === "high" ? [2048, 2048] : [1024, 1024]}
+        shadow-mapSize={[2048, 2048]}
         shadow-camera-near={5}
         shadow-camera-far={240}
         shadow-camera-left={-74}
@@ -436,11 +435,8 @@ export function AtmosphereController() {
       {/* Soft Ambient Fill */}
       <ambientLight ref={ambientLightRef} args={["#d6f2ff", 0.48]} />
 
-      {/* 100% Procedural IBL via Lightformers (ALWAYS frames={1}, tiered cubemap resolution) */}
-      <Environment
-        resolution={qualityTier === "low" ? 64 : qualityTier === "medium" ? 128 : 256}
-        frames={1}
-      >
+      {/* 100% Procedural IBL via Lightformers (Full 256px resolution, frames={1}) */}
+      <Environment resolution={256} frames={1}>
         <Lightformer
           form="ring"
           intensity={1.6}

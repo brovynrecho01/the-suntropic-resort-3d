@@ -12,51 +12,29 @@ import type { QualityTier } from "@/lib/gpuDetector";
 export type { QualityTier };
 
 export interface PostEffectsProps {
-  qualityTier: QualityTier;
+  qualityTier?: QualityTier;
 }
 
 /**
- * Tiered Post-Processing Engine:
- * - 'high': Full N8AO contact shadows + selective HDR Bloom + ACES Filmic ToneMapping
- * - 'medium': Lightweight selective Bloom + ACES Filmic ONLY (skips N8AO)
- * - 'low': Returns null (completely unmounts EffectComposer to save mobile VRAM & fill-rate,
- *          relying purely on native WebGL ACESFilmicToneMapping)
+ * Full Phase 9 Post-Processing Stack (Locked Unconditionally):
+ * - Full-resolution N8AO contact shadows + selective HDR Bloom + ACES Filmic ToneMapping
  */
-export function PostEffects({ qualityTier }: PostEffectsProps) {
-  if (qualityTier === "low") {
-    return null;
-  }
-
-  if (qualityTier === "high") {
-    return (
-      <EffectComposer multisampling={0} enableNormalPass={false}>
-        <N8AO
-          aoRadius={0.62}
-          distanceFalloff={0.85}
-          intensity={1.25}
-          quality="medium"
-          halfRes={false}
-        />
-        <Bloom
-          mipmapBlur
-          luminanceThreshold={1.12}
-          luminanceSmoothing={0.22}
-          intensity={0.42}
-          radius={0.58}
-        />
-        <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
-      </EffectComposer>
-    );
-  }
-
+export function PostEffects(_props: PostEffectsProps) {
   return (
     <EffectComposer multisampling={0} enableNormalPass={false}>
+      <N8AO
+        aoRadius={0.62}
+        distanceFalloff={0.85}
+        intensity={1.25}
+        quality="medium"
+        halfRes={false}
+      />
       <Bloom
         mipmapBlur
-        luminanceThreshold={1.15}
+        luminanceThreshold={1.12}
         luminanceSmoothing={0.22}
-        intensity={0.4}
-        radius={0.52}
+        intensity={0.42}
+        radius={0.58}
       />
       <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
     </EffectComposer>

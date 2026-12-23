@@ -352,46 +352,70 @@ export function VillaInterior({ tier, isClusterClone = false }: VillaInteriorPro
   const layout = useMemo(() => {
     if (tier === "lagoon") {
       return {
-        bedPos: [-0.35, 0, -1.25] as [number, number, number],
+        bedPos: [0.42, 0, -1.24] as [number, number, number],
         bedRotY: 0,
-        livingPos: [-1.1, 0, 0.15] as [number, number, number],
-        wardrobePos: [-1.42, 0, -1.78] as [number, number, number],
+        headboardWidth: 2.38,
+        nightstandOffset: 1.06,
+        nightstandWidth: 0.34,
+        livingPos: [0.56, 0, 0.36] as [number, number, number],
+        credenzaPos: [0, 0, -1.68] as [number, number, number],
+        credenzaRotY: 0,
+        wardrobePos: [2.04, 0, -1.96] as [number, number, number],
+        wardrobeRotY: Math.PI * 0.5,
         deskPos: [-1.38, 0, -0.35] as [number, number, number],
-        bathPos: [1.78, 0, -1.1] as [number, number, number],
-        bathRotY: 0,
-        hasTub: false,
-        curtainLeft: [-1.52, 1.38, 0.72] as [number, number, number],
-        curtainRight: [0.95, 1.38, 0.72] as [number, number, number],
-        ceilingCenter: [0.45, 2.74, -0.78] as [number, number, number],
+        showDesk: false,
+        bathPos: [-1.72, 0, -1.06] as [number, number, number],
+        bathRotY: Math.PI,
+        hasTub: true,
+        showBathSlats: false,
+        curtainLeft: [-0.72, 1.38, 0.72] as [number, number, number],
+        curtainRight: [2.25, 1.38, 0.72] as [number, number, number],
+        ceilingCenter: [0.35, 2.74, -0.78] as [number, number, number],
       };
     }
     if (tier === "horizon") {
       return {
-        bedPos: [0.65, 0, -2.08] as [number, number, number],
+        bedPos: [1.04, 0, -2.08] as [number, number, number],
         bedRotY: 0,
+        headboardWidth: 2.72,
+        nightstandOffset: 1.24,
+        nightstandWidth: 0.4,
         livingPos: [-2.25, 0, -1.05] as [number, number, number],
-        wardrobePos: [-0.88, 0, -2.92] as [number, number, number],
-        deskPos: [-3.55, 0, -2.55] as [number, number, number],
-        bathPos: [3.08, 0, -2.05] as [number, number, number],
+        credenzaPos: [0, 0, -1.68] as [number, number, number],
+        credenzaRotY: 0,
+        wardrobePos: [-3.64, 0, 0.08] as [number, number, number],
+        wardrobeRotY: 0,
+        deskPos: [-3.58, 0, -2.42] as [number, number, number],
+        showDesk: true,
+        bathPos: [3.22, 0, -2.05] as [number, number, number],
         bathRotY: 0,
         hasTub: true,
+        showBathSlats: true,
         curtainLeft: [-3.7, 1.42, 0.74] as [number, number, number],
         curtainRight: [1.85, 1.42, -0.82] as [number, number, number],
         ceilingCenter: [0.0, 2.86, -1.7] as [number, number, number],
       };
     }
     return {
-      bedPos: [1.18, 3.25, -1.3] as [number, number, number],
-      bedRotY: 0,
-      livingPos: [0.55, 0, -0.75] as [number, number, number],
-      wardrobePos: [0.22, 3.25, -2.35] as [number, number, number],
-      deskPos: [2.75, 0, -2.2] as [number, number, number],
-      bathPos: [2.85, 3.25, -1.25] as [number, number, number],
+      bedPos: [1.08, 3.25, -0.3] as [number, number, number],
+      bedRotY: -Math.PI * 0.5,
+      headboardWidth: 2.5,
+      nightstandOffset: 1.15,
+      nightstandWidth: 0.34,
+      livingPos: [0.55, 0, -0.15] as [number, number, number],
+      credenzaPos: [2.42, 0, -0.1] as [number, number, number],
+      credenzaRotY: -Math.PI * 0.5,
+      wardrobePos: [3.26, 3.25, -2.04] as [number, number, number],
+      wardrobeRotY: Math.PI,
+      deskPos: [-1.58, 0, -0.95] as [number, number, number],
+      showDesk: true,
+      bathPos: [2.88, 3.25, -0.25] as [number, number, number],
       bathRotY: 0,
       hasTub: true,
+      showBathSlats: true,
       curtainLeft: [-1.8, 1.42, 1.3] as [number, number, number],
-      curtainRight: [0.02, 4.5, 0.68] as [number, number, number],
-      ceilingCenter: [0.65, 2.88, -0.78] as [number, number, number],
+      curtainRight: [0.02, 4.5, 0.85] as [number, number, number],
+      ceilingCenter: [0.65, 2.88, -0.35] as [number, number, number],
     };
   }, [tier]);
 
@@ -447,7 +471,7 @@ export function VillaInterior({ tier, isClusterClone = false }: VillaInteriorPro
           frustumCulled={false}
           renderOrder={2}
         >
-          <boxGeometry args={[2.95, 1.15, 0.08]} />
+          <boxGeometry args={[layout.headboardWidth, 1.15, 0.08]} />
           <meshStandardMaterial
             map={rattan?.map ?? null}
             roughnessMap={rattan?.roughnessMap ?? null}
@@ -460,7 +484,7 @@ export function VillaInterior({ tier, isClusterClone = false }: VillaInteriorPro
         </mesh>
         {/* Top Teak Cap Molding on Headboard */}
         <mesh position={[0, 1.32, -0.96]} castShadow renderOrder={2}>
-          <boxGeometry args={[3.02, 0.05, 0.11]} />
+          <boxGeometry args={[layout.headboardWidth + 0.07, 0.05, 0.11]} />
           <meshPhysicalMaterial
             map={richTeak?.map ?? null}
             roughness={0.42}
@@ -468,7 +492,7 @@ export function VillaInterior({ tier, isClusterClone = false }: VillaInteriorPro
           />
         </mesh>
         <mesh position={[0, 1.35, -0.99]} frustumCulled={false} renderOrder={2}>
-          <boxGeometry args={[2.82, 0.03, 0.04]} />
+          <boxGeometry args={[layout.headboardWidth - 0.13, 0.03, 0.04]} />
           <meshStandardMaterial
             ref={lampMatRef}
             color="#fff4de"
@@ -587,10 +611,10 @@ export function VillaInterior({ tier, isClusterClone = false }: VillaInteriorPro
         </group>
 
         {/* Twin Floating Rich-Teak Nightstands with Brass Drawer Pulls & Ceramic Lamps */}
-        {[-1.34, 1.34].map((nx) => (
+        {[-layout.nightstandOffset, layout.nightstandOffset].map((nx) => (
           <group key={nx} position={[nx, 0, -0.72]}>
             <mesh position={[0, 0.42, 0]} castShadow receiveShadow renderOrder={2}>
-              <boxGeometry args={[0.44, 0.15, 0.38]} />
+              <boxGeometry args={[layout.nightstandWidth, 0.15, 0.38]} />
               <meshPhysicalMaterial
                 map={richTeak?.map ?? null}
                 roughnessMap={richTeak?.roughnessMap ?? null}
@@ -623,7 +647,7 @@ export function VillaInterior({ tier, isClusterClone = false }: VillaInteriorPro
       </group>
 
       {/* ==================== 2. FLUTED RICH-TEAK & SMOKED-GLASS WARDROBE ==================== */}
-      <group position={layout.wardrobePos}>
+      <group position={layout.wardrobePos} rotation={[0, layout.wardrobeRotY, 0]}>
         <mesh
           position={[0, 1.18, 0]}
           castShadow
@@ -668,6 +692,7 @@ export function VillaInterior({ tier, isClusterClone = false }: VillaInteriorPro
       </group>
 
       {/* ==================== 3. RICH-TEAK WRITING DESK, RATTAN CHAIR & NUSANTARA COFFEE CORNER ==================== */}
+      {layout.showDesk && (
       <group position={layout.deskPos}>
         <mesh position={[0, 0.74, 0]} castShadow receiveShadow renderOrder={2}>
           <boxGeometry args={[0.56, 0.06, 1.26]} />
@@ -732,6 +757,7 @@ export function VillaInterior({ tier, isClusterClone = false }: VillaInteriorPro
           </mesh>
         </group>
       </group>
+      )}
 
       {/* ==================== 4. PLUMP BOUCLÉ LOUNGE SOFA, COFFEE TABLE, IKAT RUG & TV CREDENZA ==================== */}
       <group position={layout.livingPos}>
@@ -868,7 +894,7 @@ export function VillaInterior({ tier, isClusterClone = false }: VillaInteriorPro
             </group>
 
             {/* Floating Rich-Teak Media Credenza with Brass Pulls + Dark-Glass TV */}
-            <group position={[0, 0, -1.68]}>
+            <group position={layout.credenzaPos} rotation={[0, layout.credenzaRotY, 0]}>
               <mesh position={[0, 0.38, 0]} castShadow receiveShadow renderOrder={2}>
                 <boxGeometry args={[2.1, 0.32, 0.4]} />
                 <meshPhysicalMaterial
@@ -961,24 +987,25 @@ export function VillaInterior({ tier, isClusterClone = false }: VillaInteriorPro
           />
         </mesh>
 
-        {/* Satin-Oiled Rich Teak-Slat Privacy Partition Screen */}
-        {[-0.95, -0.76, -0.57, -0.38, -0.19].map((sz) => (
-          <mesh
-            key={sz}
-            position={[-0.68, 1.32, sz]}
-            castShadow
-            receiveShadow
-            frustumCulled={false}
-            renderOrder={2}
-          >
-            <boxGeometry args={[0.055, 2.64, 0.075]} />
-            <meshPhysicalMaterial
-              map={richTeak?.map ?? null}
-              roughness={0.44}
-              clearcoat={0.1}
-            />
-          </mesh>
-        ))}
+        {/* Satin-Oiled Rich Teak-Slat Privacy Partition Screen (omitted on Lagoon which has a full architectural partition wall) */}
+        {layout.showBathSlats &&
+          [-0.95, -0.76, -0.57, -0.38, -0.19].map((sz) => (
+            <mesh
+              key={sz}
+              position={[-0.68, 1.32, sz]}
+              castShadow
+              receiveShadow
+              frustumCulled={false}
+              renderOrder={2}
+            >
+              <boxGeometry args={[0.055, 2.64, 0.075]} />
+              <meshPhysicalMaterial
+                map={richTeak?.map ?? null}
+                roughness={0.44}
+                clearcoat={0.1}
+              />
+            </mesh>
+          ))}
 
         {/* Floating Honed Travertine Stone Vanity Counter + Teak Lower Shelf */}
         <mesh

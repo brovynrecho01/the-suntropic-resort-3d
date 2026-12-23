@@ -1,9 +1,8 @@
 "use client";
 
-import { Suspense, useEffect, useRef } from "react";
+import { Suspense, useEffect } from "react";
 import * as THREE from "three";
 import { Canvas } from "@react-three/fiber";
-import { PerformanceMonitor } from "@react-three/drei";
 import { CLUSTER_CLONES, OVERVIEW_CAMERA } from "@/config/villas.config";
 import { useResortStore } from "@/store/useResortStore";
 import { SceneManager } from "./SceneManager";
@@ -27,18 +26,8 @@ const VILLA_DECK_Y = 1.15;
 export function ResortCanvas() {
   const isMobile = useResortStore((s) => s.isMobile);
   const setIsMobile = useResortStore((s) => s.setIsMobile);
-  const qualityTier = useResortStore((s) => s.qualityTier);
-  const setQualityTier = useResortStore((s) => s.setQualityTier);
-  const downgradeQualityTier = useResortStore((s) => s.downgradeQualityTier);
-  const upgradeQualityTier = useResortStore((s) => s.upgradeQualityTier);
-
-  // 4-second startup grace period prevents initial shader compilation hitches from downgrading capable PCs
-  const mountTimeRef = useRef<number>(
-    typeof performance !== "undefined" ? performance.now() : 0
-  );
 
   useEffect(() => {
-    mountTimeRef.current = performance.now();
     const mq = window.matchMedia("(max-width: 767px)");
     const sync = () => {
       setIsMobile(mq.matches);
@@ -48,14 +37,11 @@ export function ResortCanvas() {
     return () => mq.removeEventListener("change", sync);
   }, [setIsMobile]);
 
-  const canvasDpr: number | [number, number] =
-    qualityTier === "low" ? 1 : qualityTier === "medium" ? [1, 1.25] : [1, 2];
-
   return (
     <div className="fixed inset-0 h-dvh w-screen overflow-hidden select-none">
       <Canvas
-        shadows={qualityTier === "low" ? false : "percentage"}
-        dpr={canvasDpr}
+        shadows="percentage"
+        dpr={[1, 2]}
         camera={{
           fov: isMobile ? 58 : 42,
           near: 0.25,
@@ -65,7 +51,7 @@ export function ResortCanvas() {
             : OVERVIEW_CAMERA.desktop.position,
         }}
         gl={{
-          antialias: qualityTier !== "low",
+          antialias: true,
           powerPreference: "high-performance",
           toneMapping: THREE.ACESFilmicToneMapping,
           toneMappingExposure: 1.04,
@@ -77,23 +63,6 @@ export function ResortCanvas() {
           }
         }}
       >
-        {/* Live FPS Safety Net with 4s startup grace period & hysteresis recovery */}
-        <PerformanceMonitor
-          flipflops={3}
-          onDecline={() => {
-            if (performance.now() - mountTimeRef.current > 4000) {
-              downgradeQualityTier();
-            }
-          }}
-          onIncline={() => {
-            upgradeQualityTier();
-          }}
-          onFallback={() => {
-            if (performance.now() - mountTimeRef.current > 4000) {
-              setQualityTier("low");
-            }
-          }}
-        />
 
         <Suspense fallback={null}>
           <AtmosphereController />
@@ -159,7 +128,7 @@ export function ResortCanvas() {
 
           <VillaMarkerProjector />
           <SceneManager />
-          <PostEffects qualityTier={qualityTier} />
+          <PostEffects qualityTier="high" />
         </Suspense>
       </Canvas>
     </div>

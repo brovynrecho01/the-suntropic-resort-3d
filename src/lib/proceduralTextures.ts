@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { detectQualityTier, type QualityTier } from "./gpuDetector";
+import type { QualityTier } from "./gpuDetector";
 
 export interface PBRTextureSet {
   map: THREE.CanvasTexture;
@@ -7,12 +7,11 @@ export interface PBRTextureSet {
   bumpMap: THREE.CanvasTexture;
 }
 
-function resolveTextureTier(tier?: QualityTier): QualityTier {
-  if (tier) return tier;
-  return typeof window !== "undefined" ? detectQualityTier() : "high";
+function resolveTextureTier(_tier?: QualityTier): QualityTier {
+  return "high";
 }
 
-// Tier-keyed procedural texture cache so an early/lower-tier call NEVER poisons 'high' desktop textures
+// Tier-keyed procedural texture cache locked to full Phase 9 resolution (512-1024px, anisotropy = 4)
 const tierTextureCaches = new Map<QualityTier, Map<string, unknown>>();
 
 function getTierBucket(tier: QualityTier): Map<string, unknown> {
@@ -26,18 +25,12 @@ function getTierBucket(tier: QualityTier): Map<string, unknown> {
 
 export function getTextureResolution(
   highSize: number,
-  tier?: QualityTier
+  _tier?: QualityTier
 ): number {
-  const t = resolveTextureTier(tier);
-  if (t === "low") return Math.min(highSize, 256);
-  if (t === "medium") return Math.min(highSize, 512);
   return highSize;
 }
 
-export function getTextureAnisotropy(tier?: QualityTier): number {
-  const t = resolveTextureTier(tier);
-  if (t === "low") return 1;
-  if (t === "medium") return 2;
+export function getTextureAnisotropy(_tier?: QualityTier): number {
   return 4;
 }
 
