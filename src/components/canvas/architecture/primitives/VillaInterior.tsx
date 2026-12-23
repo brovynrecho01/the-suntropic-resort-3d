@@ -15,6 +15,7 @@ import {
 } from "@/lib/proceduralTextures";
 import { getSculptedFurnitureGeos } from "@/lib/proceduralFurniture";
 import { useResortStore } from "@/store/useResortStore";
+import { BathroomToilet } from "./BathroomToilet";
 
 export type SuiteTier = "lagoon" | "horizon" | "coral";
 
@@ -981,13 +982,13 @@ export function VillaInterior({ tier, isClusterClone = false }: VillaInteriorPro
 
         {/* Floating Honed Travertine Stone Vanity Counter + Teak Lower Shelf */}
         <mesh
-          position={[0.36, 0.82, -0.05]}
+          position={[0.36, 0.82, -0.1]}
           castShadow
           receiveShadow
           frustumCulled={false}
           renderOrder={2}
         >
-          <boxGeometry args={[0.54, 0.12, 1.18]} />
+          <boxGeometry args={[0.52, 0.12, 1.04]} />
           <meshPhysicalMaterial
             map={travertine?.map ?? null}
             roughnessMap={travertine?.roughnessMap ?? null}
@@ -999,15 +1000,15 @@ export function VillaInterior({ tier, isClusterClone = false }: VillaInteriorPro
             side={THREE.DoubleSide}
           />
         </mesh>
-        <mesh position={[0.36, 0.44, -0.05]} castShadow renderOrder={2}>
-          <boxGeometry args={[0.46, 0.04, 1.12]} />
+        <mesh position={[0.36, 0.44, -0.1]} castShadow renderOrder={2}>
+          <boxGeometry args={[0.44, 0.04, 0.98]} />
           <meshPhysicalMaterial map={richTeak?.map ?? null} roughness={0.44} clearcoat={0.1} />
         </mesh>
 
         {/* Sculpted Ceramic Vessel Basin (LatheGeometry) */}
         <mesh
           geometry={sinkGeo}
-          position={[0.34, 0.88, -0.05]}
+          position={[0.34, 0.88, -0.1]}
           castShadow
           receiveShadow
           renderOrder={2}
@@ -1024,7 +1025,7 @@ export function VillaInterior({ tier, isClusterClone = false }: VillaInteriorPro
         {/* Curved Wall-Mounted Brushed-Brass Vanity Faucet (TubeGeometry) */}
         <mesh
           geometry={wallFaucetGeo}
-          position={[0.42, 0.96, -0.05]}
+          position={[0.42, 0.96, -0.1]}
           rotation={[0, -Math.PI / 2, 0]}
           castShadow
           renderOrder={2}
@@ -1033,17 +1034,17 @@ export function VillaInterior({ tier, isClusterClone = false }: VillaInteriorPro
         </mesh>
 
         {/* Amber Glass Spa Amenity Bottles */}
-        <mesh position={[0.38, 0.96, 0.34]} renderOrder={2}>
+        <mesh position={[0.38, 0.96, 0.25]} renderOrder={2}>
           <cylinderGeometry args={[0.028, 0.03, 0.14, 12]} />
           <meshPhysicalMaterial color="#8f4a16" transparent opacity={0.88} roughness={0.12} />
         </mesh>
-        <mesh position={[0.42, 0.94, 0.42]} renderOrder={2}>
+        <mesh position={[0.42, 0.94, 0.33]} renderOrder={2}>
           <cylinderGeometry args={[0.022, 0.024, 0.1, 12]} />
           <meshPhysicalMaterial color="#a65a1e" transparent opacity={0.88} roughness={0.12} />
         </mesh>
 
         {/* Backlit Circular Mirror + Warm 2700K Emissive LED Halo */}
-        <group position={[0.6, 1.54, -0.05]} rotation={[0, -Math.PI / 2, 0]}>
+        <group position={[0.6, 1.54, -0.1]} rotation={[0, -Math.PI / 2, 0]}>
           <mesh position={[0, 0, -0.015]} renderOrder={2}>
             <ringGeometry args={[0.34, 0.39, 36]} />
             <meshStandardMaterial
@@ -1092,12 +1093,12 @@ export function VillaInterior({ tier, isClusterClone = false }: VillaInteriorPro
           </mesh>
         </group>
 
-        {/* SCULPTED FREESTANDING CARVED TRAVERTINE SOAKING TUB (48 radial segs, rolled rim & brass filler) */}
+        {/* SCULPTED FREESTANDING CARVED TRAVERTINE SOAKING TUB (48 radial segs, oriented cleanly clear of toilet bay) */}
         {layout.hasTub && (
-          <group position={[-0.08, 0.02, 0.78]}>
+          <group position={[-0.36, 0.02, 0.52]} rotation={[0, Math.PI * 0.5, 0]}>
             <mesh
               geometry={tubGeo}
-              scale={[1.12, 1.0, 0.72]}
+              scale={[0.88, 1.0, 0.56]}
               castShadow
               receiveShadow
               renderOrder={2}
@@ -1116,31 +1117,27 @@ export function VillaInterior({ tier, isClusterClone = false }: VillaInteriorPro
               />
             </mesh>
             {/* Brushed-Brass Overflow Slot inside Tub */}
-            <mesh position={[0.47, 0.44, 0]} rotation={[0, Math.PI / 2, 0]} renderOrder={2}>
+            <mesh position={[0.37, 0.44, 0]} rotation={[0, Math.PI / 2, 0]} renderOrder={2}>
               <boxGeometry args={[0.075, 0.016, 0.014]} />
               <meshStandardMaterial color="#c8a258" roughness={0.25} metalness={0.88} />
             </mesh>
             {/* Floor-Mounted Curved Gooseneck Brushed-Brass Tub Filler Faucet (TubeGeometry) */}
-            <mesh geometry={tubFillerGeo} position={[0.66, 0, 0]} castShadow renderOrder={2}>
+            <mesh geometry={tubFillerGeo} position={[0.52, 0, 0]} castShadow renderOrder={2}>
               <meshStandardMaterial color="#c8a258" roughness={0.25} metalness={0.88} />
             </mesh>
             {/* Floor Brass Escutcheon Collar */}
-            <mesh position={[0.66, 0.015, 0]} renderOrder={2}>
+            <mesh position={[0.52, 0.015, 0]} renderOrder={2}>
               <cylinderGeometry args={[0.045, 0.052, 0.03, 14]} />
               <meshStandardMaterial color="#c8a258" roughness={0.25} metalness={0.88} />
             </mesh>
           </group>
         )}
 
-        {/* Modern Wall-Hung Ceramic Toilet */}
-        <group position={[0.38, 0.38, 0.74]}>
-          <RoundedBox args={[0.42, 0.28, 0.34]} radius={0.08} smoothness={3} castShadow renderOrder={2}>
-            <meshPhysicalMaterial color="#f5f3ee" roughness={0.18} clearcoat={0.25} metalness={0.02} />
-          </RoundedBox>
-        </group>
+        {/* Procedural Luxury Resort En-Suite Toilet (Porcelain Bowl, Concealed Cistern, Dual-Flush Plate, TP Holder & Jet Shower) */}
+        <BathroomToilet position={[0.6, 0, 0.82]} rotationY={-Math.PI * 0.5} />
 
         {/* Rich-Teak Towel Ladder + Soft Rolled Linen Towels */}
-        <group position={[-0.45, 0, 0.72]} rotation={[0, 0.25, 0.08]}>
+        <group position={[-0.58, 0, -0.05]} rotation={[0, Math.PI * 0.48, 0.08]}>
           {[-0.18, 0.18].map((lx) => (
             <mesh key={lx} position={[lx, 0.85, 0]} castShadow renderOrder={2}>
               <cylinderGeometry args={[0.018, 0.018, 1.7, 10]} />

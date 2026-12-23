@@ -12,6 +12,7 @@ import {
 import { useResortStore } from "@/store/useResortStore";
 import { SunLoungerGroup, type SunLoungerPlacement } from "../primitives/SunLounger";
 import { VillaInterior } from "../primitives/VillaInterior";
+import { VillaEntranceDoor } from "../primitives/VillaEntranceDoor";
 import { useVillaInteraction } from "./useVillaInteraction";
 import type { VillaPlacementProps } from "./LagoonDeckVilla";
 
@@ -301,6 +302,15 @@ export function HorizonPoolVilla({
           side={THREE.DoubleSide}
         />
       </mesh>
+
+      {/* Privacy Solid Teak Main Entrance Door framed into the South Pergola Arrival Wall */}
+      <VillaEntranceDoor
+        position={[-1.06, 0, 0.92]}
+        rotationY={0}
+        width={1.14}
+        height={2.42}
+        sconceSide={-1}
+      />
 
       {/* Complete Modular Suite Interior (Hero always full; clones full on 'high', smart LOD culled on 'low'/'medium') */}
       {renderInterior && (

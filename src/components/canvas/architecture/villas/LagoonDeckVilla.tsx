@@ -14,6 +14,7 @@ import type { VillaId } from "@/config/villas.config";
 import { useResortStore } from "@/store/useResortStore";
 import { SunLounger } from "../primitives/SunLounger";
 import { VillaInterior } from "../primitives/VillaInterior";
+import { VillaEntranceDoor } from "../primitives/VillaEntranceDoor";
 import { useVillaInteraction } from "./useVillaInteraction";
 
 const DECK_Y = 1.15;
@@ -313,6 +314,15 @@ export function LagoonDeckVilla({
           side={THREE.DoubleSide}
         />
       </mesh>
+
+      {/* Privacy Solid Teak Main Entrance Door sealing the East Jetty Entry Cutout */}
+      <VillaEntranceDoor
+        position={[2.725, 0, -0.13]}
+        rotationY={Math.PI * 0.5}
+        width={1.18}
+        height={2.42}
+        sconceSide={1}
+      />
 
       {/* Complete Modular Suite Interior (Hero always full; clones full on 'high', smart LOD culled on 'low'/'medium') */}
       {renderInterior && (

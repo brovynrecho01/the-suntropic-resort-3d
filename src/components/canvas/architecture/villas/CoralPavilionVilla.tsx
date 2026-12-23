@@ -13,6 +13,7 @@ import {
 } from "@/lib/proceduralTextures";
 import { useResortStore } from "@/store/useResortStore";
 import { VillaInterior } from "../primitives/VillaInterior";
+import { VillaEntranceDoor } from "../primitives/VillaEntranceDoor";
 import { useVillaInteraction } from "./useVillaInteraction";
 import type { VillaPlacementProps } from "./LagoonDeckVilla";
 
@@ -402,6 +403,15 @@ export function CoralPavilionVilla({
           side={THREE.DoubleSide}
         />
       </mesh>
+
+      {/* Privacy Solid Teak Main Entrance Door framed into the West Jetty Arrival Wall */}
+      <VillaEntranceDoor
+        position={[-2.05, 0, 0.72]}
+        rotationY={-Math.PI * 0.5}
+        width={1.16}
+        height={2.44}
+        sconceSide={-1}
+      />
 
       {/* Complete Two-Story Suite Interior (Hero always full; clones full on 'high', smart LOD culled on 'low'/'medium') */}
       {renderInterior && (
