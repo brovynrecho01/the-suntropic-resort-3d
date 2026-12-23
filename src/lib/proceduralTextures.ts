@@ -7,17 +7,21 @@ export interface PBRTextureSet {
   bumpMap: THREE.CanvasTexture;
 }
 
-let activeTextureTier: QualityTier | null = null;
-
 function resolveTextureTier(tier?: QualityTier): QualityTier {
-  if (tier) {
-    activeTextureTier = tier;
-    return tier;
+  if (tier) return tier;
+  return typeof window !== "undefined" ? detectQualityTier() : "high";
+}
+
+// Tier-keyed procedural texture cache so an early/lower-tier call NEVER poisons 'high' desktop textures
+const tierTextureCaches = new Map<QualityTier, Map<string, unknown>>();
+
+function getTierBucket(tier: QualityTier): Map<string, unknown> {
+  let bucket = tierTextureCaches.get(tier);
+  if (!bucket) {
+    bucket = new Map<string, unknown>();
+    tierTextureCaches.set(tier, bucket);
   }
-  if (activeTextureTier) return activeTextureTier;
-  activeTextureTier =
-    typeof window !== "undefined" ? detectQualityTier() : "medium";
-  return activeTextureTier;
+  return bucket;
 }
 
 export function getTextureResolution(
@@ -87,13 +91,14 @@ function finalizeTexture(
   repeatX: number,
   repeatY: number,
   isColor: boolean,
-  clampEdge = false
+  clampEdge = false,
+  tier?: QualityTier
 ): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = clampEdge ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
   tex.wrapT = clampEdge ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
   tex.repeat.set(repeatX, repeatY);
-  tex.anisotropy = getTextureAnisotropy();
+  tex.anisotropy = getTextureAnisotropy(tier);
   tex.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   tex.needsUpdate = true;
   return tex;
@@ -121,10 +126,13 @@ let cloudDataUrlCache: string | null = null;
 /**
  * 1. Weathered Tropical Teak Wood PBR Set (512x512)
  */
-export function getTeakTextures(): PBRTextureSet {
-  if (teakCache) return teakCache;
+export function getTeakTextures(tier?: QualityTier): PBRTextureSet {
+  const resolved = resolveTextureTier(tier);
+  const bucket = getTierBucket(resolved);
+  const existing = bucket.get("teak") as PBRTextureSet | undefined;
+  if (existing) return existing;
 
-  const size = getTextureResolution(512);
+  const size = getTextureResolution(512, resolved);
   const colorCanvas = createCanvas(size, size);
   const roughCanvas = createCanvas(size, size);
   const bumpCanvas = createCanvas(size, size);
@@ -184,21 +192,26 @@ export function getTeakTextures(): PBRTextureSet {
     bCtx.putImageData(bImg, 0, 0);
   }
 
-  teakCache = {
-    map: finalizeTexture(colorCanvas, 1, 1, true),
-    roughnessMap: finalizeTexture(roughCanvas, 1, 1, false),
-    bumpMap: finalizeTexture(bumpCanvas, 1, 1, false),
+  const result: PBRTextureSet = {
+    map: finalizeTexture(colorCanvas, 1, 1, true, false, resolved),
+    roughnessMap: finalizeTexture(roughCanvas, 1, 1, false, false, resolved),
+    bumpMap: finalizeTexture(bumpCanvas, 1, 1, false, false, resolved),
   };
-  return teakCache;
+  bucket.set("teak", result);
+  teakCache = result;
+  return result;
 }
 
 /**
  * 2. Tropical Brutalist Board-Formed Concrete / Warm Limestone PBR Set (512x512)
  */
-export function getConcreteTextures(): PBRTextureSet {
-  if (concreteCache) return concreteCache;
+export function getConcreteTextures(tier?: QualityTier): PBRTextureSet {
+  const resolved = resolveTextureTier(tier);
+  const bucket = getTierBucket(resolved);
+  const existing = bucket.get("concrete") as PBRTextureSet | undefined;
+  if (existing) return existing;
 
-  const size = getTextureResolution(512);
+  const size = getTextureResolution(512, resolved);
   const colorCanvas = createCanvas(size, size);
   const roughCanvas = createCanvas(size, size);
   const bumpCanvas = createCanvas(size, size);
@@ -286,12 +299,14 @@ export function getConcreteTextures(): PBRTextureSet {
     bCtx.putImageData(bImg, 0, 0);
   }
 
-  concreteCache = {
-    map: finalizeTexture(colorCanvas, 1, 1, true),
-    roughnessMap: finalizeTexture(roughCanvas, 1, 1, false),
-    bumpMap: finalizeTexture(bumpCanvas, 1, 1, false),
+  const result: PBRTextureSet = {
+    map: finalizeTexture(colorCanvas, 1, 1, true, false, resolved),
+    roughnessMap: finalizeTexture(roughCanvas, 1, 1, false, false, resolved),
+    bumpMap: finalizeTexture(bumpCanvas, 1, 1, false, false, resolved),
   };
-  return concreteCache;
+  bucket.set("concrete", result);
+  concreteCache = result;
+  return result;
 }
 
 /**
@@ -300,10 +315,13 @@ export function getConcreteTextures(): PBRTextureSet {
  * vertical fibrous bark cracks & micro-fissures, weathered ash-grey sun bleaching
  * (#8c7d6b to #4a3c30), and faint olive-moss tinting near the trunk base.
  */
-export function getPalmBarkTextures(): PBRTextureSet {
-  if (palmBarkCache) return palmBarkCache;
+export function getPalmBarkTextures(tier?: QualityTier): PBRTextureSet {
+  const resolved = resolveTextureTier(tier);
+  const bucket = getTierBucket(resolved);
+  const existing = bucket.get("palmBark") as PBRTextureSet | undefined;
+  if (existing) return existing;
 
-  const size = getTextureResolution(1024);
+  const size = getTextureResolution(1024, resolved);
   const colorCanvas = createCanvas(size, size);
   const roughCanvas = createCanvas(size, size);
   const bumpCanvas = createCanvas(size, size);
@@ -410,12 +428,14 @@ export function getPalmBarkTextures(): PBRTextureSet {
     bCtx.putImageData(bImg, 0, 0);
   }
 
-  palmBarkCache = {
-    map: finalizeTexture(colorCanvas, 1, 1, true),
-    roughnessMap: finalizeTexture(roughCanvas, 1, 1, false),
-    bumpMap: finalizeTexture(bumpCanvas, 1, 1, false),
+  const result: PBRTextureSet = {
+    map: finalizeTexture(colorCanvas, 1, 1, true, false, resolved),
+    roughnessMap: finalizeTexture(roughCanvas, 1, 1, false, false, resolved),
+    bumpMap: finalizeTexture(bumpCanvas, 1, 1, false, false, resolved),
   };
-  return palmBarkCache;
+  bucket.set("palmBark", result);
+  palmBarkCache = result;
+  return result;
 }
 
 /**
@@ -423,10 +443,13 @@ export function getPalmBarkTextures(): PBRTextureSet {
  * Rich chlorophyll gradient (#2d4c1e base -> #486e28 mid -> #7d8a32 sun-stressed tip),
  * crisp central midrib vein, fine parallel micro-striations, and organic matte-waxy roughness (0.58-0.82).
  */
-export function getLeafTextures(): PBRTextureSet {
-  if (leafCache) return leafCache;
+export function getLeafTextures(tier?: QualityTier): PBRTextureSet {
+  const resolved = resolveTextureTier(tier);
+  const bucket = getTierBucket(resolved);
+  const existing = bucket.get("leaf") as PBRTextureSet | undefined;
+  if (existing) return existing;
 
-  const size = getTextureResolution(512);
+  const size = getTextureResolution(512, resolved);
   const colorCanvas = createCanvas(size, size);
   const roughCanvas = createCanvas(size, size);
   const bumpCanvas = createCanvas(size, size);
@@ -514,12 +537,14 @@ export function getLeafTextures(): PBRTextureSet {
     bCtx.putImageData(bImg, 0, 0);
   }
 
-  leafCache = {
-    map: finalizeTexture(colorCanvas, 1, 1, true, true),
-    roughnessMap: finalizeTexture(roughCanvas, 1, 1, false, true),
-    bumpMap: finalizeTexture(bumpCanvas, 1, 1, false, true),
+  const result: PBRTextureSet = {
+    map: finalizeTexture(colorCanvas, 1, 1, true, true, resolved),
+    roughnessMap: finalizeTexture(roughCanvas, 1, 1, false, true, resolved),
+    bumpMap: finalizeTexture(bumpCanvas, 1, 1, false, true, resolved),
   };
-  return leafCache;
+  bucket.set("leaf", result);
+  leafCache = result;
+  return result;
 }
 
 /**
@@ -1637,10 +1662,10 @@ export function getProceduralTextures(tier?: QualityTier) {
   const resolved = resolveTextureTier(tier);
   return {
     tier: resolved,
-    teak: getTeakTextures(),
-    concrete: getConcreteTextures(),
-    palmBark: getPalmBarkTextures(),
-    leaf: getLeafTextures(),
+    teak: getTeakTextures(resolved),
+    concrete: getConcreteTextures(resolved),
+    palmBark: getPalmBarkTextures(resolved),
+    leaf: getLeafTextures(resolved),
     sand: getSandTextures(),
   };
 }

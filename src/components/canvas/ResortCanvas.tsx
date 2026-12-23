@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect } from "react";
+import { Suspense, useEffect, useRef } from "react";
 import * as THREE from "three";
 import { Canvas } from "@react-three/fiber";
 import { PerformanceMonitor } from "@react-three/drei";
@@ -28,9 +28,17 @@ export function ResortCanvas() {
   const isMobile = useResortStore((s) => s.isMobile);
   const setIsMobile = useResortStore((s) => s.setIsMobile);
   const qualityTier = useResortStore((s) => s.qualityTier);
+  const setQualityTier = useResortStore((s) => s.setQualityTier);
   const downgradeQualityTier = useResortStore((s) => s.downgradeQualityTier);
+  const upgradeQualityTier = useResortStore((s) => s.upgradeQualityTier);
+
+  // 4-second startup grace period prevents initial shader compilation hitches from downgrading capable PCs
+  const mountTimeRef = useRef<number>(
+    typeof performance !== "undefined" ? performance.now() : 0
+  );
 
   useEffect(() => {
+    mountTimeRef.current = performance.now();
     const mq = window.matchMedia("(max-width: 767px)");
     const sync = () => {
       setIsMobile(mq.matches);
@@ -69,8 +77,23 @@ export function ResortCanvas() {
           }
         }}
       >
-        {/* Live FPS Safety Net: gracefully steps down high -> medium -> low if frame rate dips */}
-        <PerformanceMonitor onDecline={() => downgradeQualityTier()} />
+        {/* Live FPS Safety Net with 4s startup grace period & hysteresis recovery */}
+        <PerformanceMonitor
+          flipflops={3}
+          onDecline={() => {
+            if (performance.now() - mountTimeRef.current > 4000) {
+              downgradeQualityTier();
+            }
+          }}
+          onIncline={() => {
+            upgradeQualityTier();
+          }}
+          onFallback={() => {
+            if (performance.now() - mountTimeRef.current > 4000) {
+              setQualityTier("low");
+            }
+          }}
+        />
 
         <Suspense fallback={null}>
           <AtmosphereController />

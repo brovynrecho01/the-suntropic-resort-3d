@@ -62,6 +62,7 @@ interface ResortState {
   setIsMobile: (mobile: boolean) => void;
   setQualityTier: (tier: QualityTier) => void;
   downgradeQualityTier: () => void;
+  upgradeQualityTier: () => void;
   setBookingOpen: (open: boolean) => void;
   setSheetExpanded: (expanded: boolean) => void;
   setCheckIn: (dateStr: string) => void;
@@ -73,7 +74,7 @@ const INITIAL_TIME = 0.48;
 const DEFAULT_CHECK_IN = getOffsetDateString(1);
 const DEFAULT_CHECK_OUT = getOffsetDateString(4);
 const INITIAL_QUALITY_TIER: QualityTier =
-  typeof window !== "undefined" ? detectQualityTier() : "medium";
+  typeof window !== "undefined" ? detectQualityTier() : "high";
 
 export const useResortStore = create<ResortState>((set, get) => ({
   timeProgress: INITIAL_TIME,
@@ -247,6 +248,16 @@ export const useResortStore = create<ResortState>((set, get) => ({
       set({ qualityTier: "medium" });
     } else if (current === "medium") {
       set({ qualityTier: "low" });
+    }
+  },
+
+  upgradeQualityTier: () => {
+    const current = get().qualityTier;
+    const ceiling = detectQualityTier();
+    if (current === "low" && (ceiling === "medium" || ceiling === "high")) {
+      set({ qualityTier: "medium" });
+    } else if (current === "medium" && ceiling === "high") {
+      set({ qualityTier: "high" });
     }
   },
 
